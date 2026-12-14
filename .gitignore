@@ -22,3 +22,8 @@ tests/test_roundtrip.*
 conda.recipe/
 
 output/
+
+# Docusaurus build artifacts
+website/node_modules/
+website/build/
+website/.docusaurus/

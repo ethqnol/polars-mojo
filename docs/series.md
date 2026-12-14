@@ -1,3 +1,8 @@
+---
+title: Series API & SIMD
+sidebar_label: Series & SIMD
+---
+
 # Series API Reference
 
 `Series` represents a zero-copy column view over an Apache Arrow array. It provides direct memory pointer access, scalar getters, and SIMD vector aggregations.
@@ -127,7 +132,7 @@ def get_string(self, idx: Int) raises -> String
 Extracts and decodes the string at `idx`. Supports three Arrow string layouts:
 1. **Utf8 (`"u"`)**: 32-bit offsets in `buffers[1]` + raw byte data in `buffers[2]`.
 2. **LargeUtf8 (`"U"`)**: 64-bit offsets in `buffers[1]` + raw byte data in `buffers[2]`.
-3. **Utf8View / StringView (`"vu"`)**: 16-byte view descriptors in `buffers[1]`. Strings $\le 12$ bytes are inlined directly in the descriptor; strings $> 12$ bytes reference variadic heap buffers in `buffers[2..]`.
+3. **Utf8View / StringView (`"vu"`)**: 16-byte view descriptors in `buffers[1]`. Strings `<= 12` bytes are inlined directly in the descriptor; strings `> 12` bytes reference variadic heap buffers in `buffers[2..]`.
 
 ```mojo
 def get_as_string(self, idx: Int) -> String

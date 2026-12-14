@@ -1,3 +1,8 @@
+---
+title: API Reference
+sidebar_label: API Reference
+---
+
 # API Reference (Auto-Generated)
 
 *Generated from source docstrings via `mojo doc`.*

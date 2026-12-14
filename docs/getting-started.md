@@ -1,3 +1,8 @@
+---
+title: Getting Started
+sidebar_label: Getting Started
+---
+
 # Getting Started
 
 ## Installation
@@ -14,7 +19,7 @@ In your `pixi.toml`:
 
 ```toml
 [dependencies]
-polars-mojo = ">=0.1.0"
+polars-mojo = ">=0.2.0"
 ```
 
 ### Local Development
@@ -69,19 +74,22 @@ Create a file named `main.mojo`:
 from molars import DataFrame
 
 def main() raises:
-    # 1. Ingest dataset (CSV or Parquet)
-    var df = DataFrame.read_csv("tests/sample.csv")
+    # 1. Ingest dataset (CSV with optional date parsing, or Parquet)
+    var df = DataFrame.read_csv("tests/sample.csv", try_parse_dates=True)
 
     # 2. Inspect table dimensions and preview rows
     print("Shape:", df.shape())  # (rows, cols)
     print(df)
 
-    # 3. Slice and project columns
-    var top3 = df.head(3)
-    var subset = df.select(["name", "score"])
+    # 3. Filter, sort, slice, and project columns
+    var high_scorers = (
+        df.filter((df["score"] > 80.0) & df["score"].is_not_null())
+        .sort("score", descending=True)
+        .select(["name", "score", "count"])
+    )
 
     # 4. Zero-copy Series access and SIMD reductions
-    var score_col = df["score"]
+    var score_col = high_scorers["score"]
     print("Total score:", score_col.sum())
     print("Mean score:", score_col.mean())
     print("Min score:", score_col.min())

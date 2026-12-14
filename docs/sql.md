@@ -1,3 +1,8 @@
+---
+title: SQL Query Engine
+sidebar_label: SQL Engine
+---
+
 # SQL Engine
 
 `molars` integrates with Polars' built-in `SQLContext` to allow running standard SQL queries directly against CSV and Parquet files.
@@ -68,6 +73,17 @@ var df = DataFrame.sql(
     + "LIMIT 10",
     "inventory",
     "data/inventory.parquet"
+)
+```
+
+### Temporal Calculations on Parquet
+
+```mojo
+var df = DataFrame.sql(
+    "SELECT (ts - CAST(dt AS TIMESTAMP)) AS elapsed "
+    + "FROM events WHERE dt IS NOT NULL",
+    "events",
+    "data/events.parquet"
 )
 ```
 

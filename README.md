@@ -55,4 +55,4 @@ Native Mojo bindings for the Polars query engine via the Apache Arrow C Data Int
 ## Documentation
 
 - [Getting Started](docs/getting-started.md)
-- [Docs](https://ethqnol.github.com/polars-mojo)
+- [Docs](https://molars.strata-ml.dev/) (built with Docusaurus in `website/`)

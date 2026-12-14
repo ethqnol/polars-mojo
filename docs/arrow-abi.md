@@ -1,3 +1,8 @@
+---
+title: Arrow C Data Interface
+sidebar_label: Arrow C ABI
+---
+
 # Apache Arrow C Data Interface
 
 `molars` transfers tabular data between Rust and Mojo using the official [Apache Arrow C Data Interface](https://arrow.apache.org/docs/format/CDataInterface.html).

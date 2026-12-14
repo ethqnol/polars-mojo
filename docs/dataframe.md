@@ -1,3 +1,8 @@
+---
+title: DataFrame API
+sidebar_label: DataFrame API
+---
+
 # DataFrame API Reference
 
 `DataFrame` represents an in-memory tabular dataset backed by an Apache Arrow `StructArray`. Memory buffers are owned by Rust and managed in Mojo via RAII release callbacks.
