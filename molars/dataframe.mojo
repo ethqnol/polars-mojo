@@ -1,11 +1,9 @@
 from std.algorithm import vectorize
-from std.memory import Pointer
-from std.memory.alloc import unsafe_alloc
+from std.memory import ImmPointer, Layout, MutPointer, alloc, dealloc
 from molars.arrow_abi import (
     ArrowArray,
     ArrowSchema,
     ManagedArrowTable,
-    null_ptr,
 )
 from molars.bridge import MolarsBridge
 
@@ -51,18 +49,22 @@ def _days_to_iso_date(days: Int64) -> String:
 
 
 def _timestamp_to_iso(ts: Int64, unit: String) -> String:
-    """Converts a Unix timestamp in the given unit ('s', 'ms', 'us', 'ns') to ISO-8601."""
+    """Converts a Unix timestamp in the given unit ('s', 'ms', 'us', 'ns') to ISO-8601.
+    """
     var ticks_per_sec: Int64 = 1
     var frac_width = 0
-    if unit == "ms":
-        ticks_per_sec = 1_000
-        frac_width = 3
-    elif unit == "us":
-        ticks_per_sec = 1_000_000
-        frac_width = 6
-    elif unit == "ns":
-        ticks_per_sec = 1_000_000_000
-        frac_width = 9
+    match unit:
+        case "ms":
+            ticks_per_sec = 1_000
+            frac_width = 3
+        case "us":
+            ticks_per_sec = 1_000_000
+            frac_width = 6
+        case "ns":
+            ticks_per_sec = 1_000_000_000
+            frac_width = 9
+        case _:
+            pass
 
     var sec_frac = _floor_div_mod(ts, ticks_per_sec)
     var total_secs = sec_frac[0]
@@ -90,17 +92,9 @@ def _timestamp_to_iso(ts: Int64, unit: String) -> String:
     return base
 
 
-def _join_csv(items: List[String]) -> String:
-    var out = String("")
-    for i in range(len(items)):
-        out += items[i]
-        if i + 1 < len(items):
-            out += ","
-    return out
-
-
 struct BooleanSeries(Copyable, Movable, Sized, Writable):
-    """A boolean mask / column supporting element-wise logical operations and DataFrame filtering."""
+    """A boolean mask / column supporting element-wise logical operations and DataFrame filtering.
+    """
 
     var name: String
     var _data: List[Bool]
@@ -125,13 +119,13 @@ struct BooleanSeries(Copyable, Movable, Sized, Writable):
 
     def __getitem__(self, idx: Int) raises -> Bool:
         if idx < 0 or idx >= len(self._data):
-            raise Error("BooleanSeries index out of bounds: " + String(idx))
+            raise Error(t"BooleanSeries index out of bounds: {idx}")
         return self._data[idx]
 
     def count_true(self) -> Int:
         var c = 0
-        for i in range(len(self._data)):
-            if self._data[i]:
+        for v in self._data:
+            if v:
                 c += 1
         return c
 
@@ -142,41 +136,37 @@ struct BooleanSeries(Copyable, Movable, Sized, Writable):
         return len(self._data) - self.count_true()
 
     def any(self) -> Bool:
-        for i in range(len(self._data)):
-            if self._data[i]:
+        for v in self._data:
+            if v:
                 return True
         return False
 
     def all(self) -> Bool:
-        for i in range(len(self._data)):
-            if not self._data[i]:
+        for v in self._data:
+            if not v:
                 return False
         return True
 
     def to_list(self) -> List[Bool]:
         return self._data.copy()
 
-    def _combine[
-        op: StaticString
-    ](self, other: BooleanSeries) raises -> BooleanSeries:
+    def _combine[op: StaticString](self, other: BooleanSeries) raises -> BooleanSeries:
         var n = len(self._data)
         if n != len(other._data):
             raise Error(
-                "BooleanSeries lengths do not match: "
-                + String(n)
-                + " vs "
-                + String(len(other._data))
+                t"BooleanSeries lengths do not match: {n} vs {len(other._data)}"
             )
         var out = List[Bool](capacity=n)
         for i in range(n):
             var a = self._data[i]
             var b = other._data[i]
-            comptime if op == "and":
-                out.append(a and b)
-            elif op == "or":
-                out.append(a or b)
-            else:
-                out.append(a != b)
+            comptime match op:
+                case "and":
+                    out.append(a and b)
+                case "or":
+                    out.append(a or b)
+                case _:
+                    out.append(a != b)
         return BooleanSeries(out^, name=self.name)
 
     def __and__(self, other: BooleanSeries) raises -> BooleanSeries:
@@ -191,8 +181,8 @@ struct BooleanSeries(Copyable, Movable, Sized, Writable):
     def __invert__(self) -> BooleanSeries:
         var n = len(self._data)
         var out = List[Bool](capacity=n)
-        for i in range(n):
-            out.append(not self._data[i])
+        for v in self._data:
+            out.append(not v)
         return BooleanSeries(out^, name=self.name)
 
     def write_to(self, mut writer: Some[Writer]):
@@ -236,9 +226,26 @@ struct Series(Copyable, Movable):
     var offset: Int
     var null_count: Int
     var n_buffers: Int
-    var buffers: Pointer[
-        Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin
+    var buffers: Optional[
+        MutPointer[
+            Optional[MutPointer[NoneType, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
     ]
+
+    def _buffer_ptr[
+        T: AnyType
+    ](self, buf_idx: Int) raises -> MutPointer[T, MutUntrackedOrigin]:
+        if buf_idx < 0 or buf_idx >= self.n_buffers:
+            raise Error(
+                t"Series '{self.name}' buffer index {buf_idx} out of range"
+                t" (n_buffers={self.n_buffers})"
+            )
+        guard case .some(bufs) = self.buffers else:
+            raise Error(t"Series '{self.name}' buffers array is null")
+        guard case .some(raw) = bufs[unsafe_offset=buf_idx] else:
+            raise Error(t"Series '{self.name}' buffer at index {buf_idx} is null")
+        return raw.unsafe_bitcast[T]()
 
     def len(self) -> Int:
         """Returns the number of elements in the series.
@@ -248,7 +255,7 @@ struct Series(Copyable, Movable):
         """
         return self.length
 
-    def as_float64_ptr(self) raises -> Pointer[Float64, MutUntrackedOrigin]:
+    def as_float64_ptr(self) raises -> MutPointer[Float64, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Float64 buffer.
 
         Returns:
@@ -259,19 +266,11 @@ struct Series(Copyable, Movable):
         """
         if self.format != "g":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Float64 ('g')"
+                t"Series '{self.name}' is format '{self.format}', not Float64 ('g')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Float64]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Float64](1).unsafe_offset(self.offset)
 
-    def as_float32_ptr(self) raises -> Pointer[Float32, MutUntrackedOrigin]:
+    def as_float32_ptr(self) raises -> MutPointer[Float32, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Float32 buffer.
 
         Returns:
@@ -282,19 +281,11 @@ struct Series(Copyable, Movable):
         """
         if self.format != "f":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Float32 ('f')"
+                t"Series '{self.name}' is format '{self.format}', not Float32 ('f')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Float32]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Float32](1).unsafe_offset(self.offset)
 
-    def as_int64_ptr(self) raises -> Pointer[Int64, MutUntrackedOrigin]:
+    def as_int64_ptr(self) raises -> MutPointer[Int64, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Int64 buffer.
 
         Returns:
@@ -305,19 +296,11 @@ struct Series(Copyable, Movable):
         """
         if self.format != "l":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Int64 ('l')"
+                t"Series '{self.name}' is format '{self.format}', not Int64 ('l')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Int64]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Int64](1).unsafe_offset(self.offset)
 
-    def as_int32_ptr(self) raises -> Pointer[Int32, MutUntrackedOrigin]:
+    def as_int32_ptr(self) raises -> MutPointer[Int32, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Int32 buffer.
 
         Returns:
@@ -328,17 +311,9 @@ struct Series(Copyable, Movable):
         """
         if self.format != "i":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Int32 ('i')"
+                t"Series '{self.name}' is format '{self.format}', not Int32 ('i')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Int32]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Int32](1).unsafe_offset(self.offset)
 
     def get_float64(self, idx: Int) raises -> Float64:
         """Returns the Float64 scalar at the specified row index.
@@ -416,11 +391,7 @@ struct Series(Copyable, Movable):
         """
         if self.format != "u" and self.format != "U" and self.format != "vu":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is not a string column (format '"
-                + self.format
-                + "')"
+                t"Series '{self.name}' is not a string column (format '{self.format}')"
             )
         return self.get_as_string(idx)
 
@@ -436,97 +407,83 @@ struct Series(Copyable, Movable):
         if self.is_null(idx):
             return "null"
         var abs_idx = self.offset + idx
-        if self.format == "g":
-            var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Float64]()
-            return String(ptr[unsafe_offset=abs_idx])
-        elif self.format == "f":
-            var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Float32]()
-            return String(ptr[unsafe_offset=abs_idx])
-        elif self.format == "l":
-            var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int64]()
-            return String(ptr[unsafe_offset=abs_idx])
-        elif self.format == "i":
-            var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int32]()
-            return String(ptr[unsafe_offset=abs_idx])
-        elif self.format == "b":
-            var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[UInt8]()
-            var byte_val = ptr[unsafe_offset=abs_idx >> 3]
-            var bit = ((Int(byte_val) >> (abs_idx & 7)) & 1) != 0
-            return "true" if bit else "false"
-        elif self.format == "tdD":
-            var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int32]()
-            return _days_to_iso_date(Int64(ptr[unsafe_offset=abs_idx]))
-        elif self.format.startswith("ts"):
-            try:
-                var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int64]()
-                return _timestamp_to_iso(
-                    ptr[unsafe_offset=abs_idx], self.temporal_unit()
-                )
-            except:
-                return "<format " + self.format + ">"
-        elif self.format.startswith("tD"):
-            try:
-                var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int64]()
-                return (
-                    String(ptr[unsafe_offset=abs_idx])
-                    + self.temporal_unit()
-                )
-            except:
-                return "<format " + self.format + ">"
-        elif self.format == "u":
-            # Utf8: buffers[1] is 32-bit offsets, buffers[2] is bytes
-            var off_ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int32]()
-            var start = Int(off_ptr[unsafe_offset=abs_idx])
-            var end = Int(off_ptr[unsafe_offset=abs_idx + 1])
-            var str_bytes = self.buffers[unsafe_offset=2].unsafe_bitcast[
-                UInt8
-            ]()
-            var s = String("")
-            for i in range(start, end):
-                s += chr(Int(str_bytes[unsafe_offset=i]))
-            return s
-        elif self.format == "U":
-            # LargeUtf8: buffers[1] is 64-bit offsets, buffers[2] is bytes
-            var off_ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[Int64]()
-            var start = Int(off_ptr[unsafe_offset=abs_idx])
-            var end = Int(off_ptr[unsafe_offset=abs_idx + 1])
-            var str_bytes = self.buffers[unsafe_offset=2].unsafe_bitcast[
-                UInt8
-            ]()
-            var s = String("")
-            for i in range(start, end):
-                s += chr(Int(str_bytes[unsafe_offset=i]))
-            return s
-        elif self.format == "vu":
-            # Utf8View (Arrow StringView): buffers[1] is 16-byte view descriptors
-            # buffers[2..] are variadic data buffers
-            var raw_views = self.buffers[unsafe_offset=1].unsafe_bitcast[
-                UInt8
-            ]()
-            var view_base = abs_idx * 16
-            var u32_ptr = raw_views.unsafe_offset(view_base).unsafe_bitcast[
-                UInt32
-            ]()
-            var str_len = Int(u32_ptr[unsafe_offset=0])
-            var s = String("")
-            if str_len <= 12:
-                # Inlined string directly in the view descriptor (bytes 4..15)
-                var inline_bytes = raw_views.unsafe_offset(view_base + 4)
-                for i in range(str_len):
-                    s += chr(Int(inline_bytes[unsafe_offset=i]))
-                return s
-            else:
-                # Out-of-line string in variadic buffer
-                var buf_idx = Int(u32_ptr[unsafe_offset=2])
-                var offset = Int(u32_ptr[unsafe_offset=3])
-                var data_buf = self.buffers[
-                    unsafe_offset=2 + buf_idx
-                ].unsafe_bitcast[UInt8]()
-                for i in range(str_len):
-                    s += chr(Int(data_buf[unsafe_offset=offset + i]))
-                return s
-        else:
-            return "<format " + self.format + ">"
+        try:
+            match self.format:
+                case "g":
+                    var ptr = self._buffer_ptr[Float64](1)
+                    return String(ptr[unsafe_offset=abs_idx])
+                case "f":
+                    var ptr = self._buffer_ptr[Float32](1)
+                    return String(ptr[unsafe_offset=abs_idx])
+                case "l":
+                    var ptr = self._buffer_ptr[Int64](1)
+                    return String(ptr[unsafe_offset=abs_idx])
+                case "i":
+                    var ptr = self._buffer_ptr[Int32](1)
+                    return String(ptr[unsafe_offset=abs_idx])
+                case "b":
+                    var ptr = self._buffer_ptr[UInt8](1)
+                    var byte_val = ptr[unsafe_offset=abs_idx >> 3]
+                    var bit = ((Int(byte_val) >> (abs_idx & 7)) & 1) != 0
+                    return "true" if bit else "false"
+                case "tdD":
+                    var ptr = self._buffer_ptr[Int32](1)
+                    return _days_to_iso_date(Int64(ptr[unsafe_offset=abs_idx]))
+                case fmt if fmt.startswith("ts"):
+                    var ptr = self._buffer_ptr[Int64](1)
+                    return _timestamp_to_iso(
+                        ptr[unsafe_offset=abs_idx], self.temporal_unit()
+                    )
+                case fmt if fmt.startswith("tD"):
+                    var ptr = self._buffer_ptr[Int64](1)
+                    return String(ptr[unsafe_offset=abs_idx]) + self.temporal_unit()
+                case "u":
+                    # Utf8: buffers[1] is 32-bit offsets, buffers[2] is bytes
+                    var off_ptr = self._buffer_ptr[Int32](1)
+                    var start = Int(off_ptr[unsafe_offset=abs_idx])
+                    var end = Int(off_ptr[unsafe_offset=abs_idx + 1])
+                    var str_bytes = self._buffer_ptr[UInt8](2)
+                    var s = String("")
+                    for i in range(start, end):
+                        s += chr(Int(str_bytes[unsafe_offset=i]))
+                    return s
+                case "U":
+                    # LargeUtf8: buffers[1] is 64-bit offsets, buffers[2] is bytes
+                    var off_ptr = self._buffer_ptr[Int64](1)
+                    var start = Int(off_ptr[unsafe_offset=abs_idx])
+                    var end = Int(off_ptr[unsafe_offset=abs_idx + 1])
+                    var str_bytes = self._buffer_ptr[UInt8](2)
+                    var s = String("")
+                    for i in range(start, end):
+                        s += chr(Int(str_bytes[unsafe_offset=i]))
+                    return s
+                case "vu":
+                    # Utf8View (Arrow StringView): buffers[1] is 16-byte view descriptors
+                    # buffers[2..] are variadic data buffers
+                    var raw_views = self._buffer_ptr[UInt8](1)
+                    var view_base = abs_idx * 16
+                    var u32_ptr = raw_views.unsafe_offset(view_base).unsafe_bitcast[
+                        UInt32
+                    ]()
+                    var str_len = Int(u32_ptr[unsafe_offset=0])
+                    var s = String("")
+                    if str_len <= 12:
+                        # Inlined string directly in the view descriptor (bytes 4..15)
+                        var inline_bytes = raw_views.unsafe_offset(view_base + 4)
+                        for i in range(str_len):
+                            s += chr(Int(inline_bytes[unsafe_offset=i]))
+                        return s
+                    # Out-of-line string in variadic buffer
+                    var buf_idx = Int(u32_ptr[unsafe_offset=2])
+                    var offset = Int(u32_ptr[unsafe_offset=3])
+                    var data_buf = self._buffer_ptr[UInt8](2 + buf_idx)
+                    for i in range(str_len):
+                        s += chr(Int(data_buf[unsafe_offset=offset + i]))
+                    return s
+                case _:
+                    return String(t"<format {self.format}>")
+        except:
+            return String(t"<format {self.format}>")
 
     def is_null(self, idx: Int) -> Bool:
         """Returns True if the element at idx is null in the Arrow validity bitmap."""
@@ -534,11 +491,11 @@ struct Series(Copyable, Movable):
             return False
         if self.null_count == 0 or self.n_buffers <= 0:
             return False
-        var validity_ptr = self.buffers[unsafe_offset=0].unsafe_bitcast[
-            UInt8
-        ]()
-        if Int(validity_ptr) == 0:
+        guard case .some(bufs) = self.buffers else:
             return False
+        guard case .some(raw) = bufs[unsafe_offset=0] else:
+            return False
+        var validity_ptr = raw.unsafe_bitcast[UInt8]()
         var abs_idx = self.offset + idx
         var byte_val = validity_ptr[unsafe_offset=abs_idx >> 3]
         return ((Int(byte_val) >> (abs_idx & 7)) & 1) == 0
@@ -576,7 +533,8 @@ struct Series(Copyable, Movable):
         return BooleanSeries(out^, name=self.name)
 
     def fill_null(self, value: Float64) raises -> List[Float64]:
-        """Materializes the numeric Series as List[Float64] with nulls replaced by value."""
+        """Materializes the numeric Series as List[Float64] with nulls replaced by value.
+        """
         var n = self.length
         var out = List[Float64](capacity=n)
         for i in range(n):
@@ -587,7 +545,8 @@ struct Series(Copyable, Movable):
         return out^
 
     def fill_null_int64(self, value: Int64) raises -> List[Int64]:
-        """Materializes an integer/temporal Series as List[Int64] with nulls replaced by value."""
+        """Materializes an integer/temporal Series as List[Int64] with nulls replaced by value.
+        """
         var n = self.length
         var out = List[Int64](capacity=n)
         for i in range(n):
@@ -601,11 +560,7 @@ struct Series(Copyable, Movable):
         """Materializes a string Series as List[String] with nulls replaced by value."""
         if self.format != "u" and self.format != "U" and self.format != "vu":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is not a string column (format '"
-                + self.format
-                + "')"
+                t"Series '{self.name}' is not a string column (format '{self.format}')"
             )
         var n = self.length
         var out = List[String](capacity=n)
@@ -617,18 +572,15 @@ struct Series(Copyable, Movable):
         return out^
 
     def get_bool(self, idx: Int) raises -> Bool:
-        """Returns the Bool scalar at the specified row index for a Boolean ('b') Series."""
+        """Returns the Bool scalar at the specified row index for a Boolean ('b') Series.
+        """
         if self.format != "b":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Boolean ('b')"
+                t"Series '{self.name}' is format '{self.format}', not Boolean ('b')"
             )
         if idx < 0 or idx >= self.length:
-            raise Error("Series index out of bounds: " + String(idx))
-        var ptr = self.buffers[unsafe_offset=1].unsafe_bitcast[UInt8]()
+            raise Error(t"Series index out of bounds: {idx}")
+        var ptr = self._buffer_ptr[UInt8](1)
         var abs_idx = self.offset + idx
         var byte_val = ptr[unsafe_offset=abs_idx >> 3]
         return ((Int(byte_val) >> (abs_idx & 7)) & 1) != 0
@@ -637,11 +589,7 @@ struct Series(Copyable, Movable):
         """Converts a Boolean ('b') Series into a BooleanSeries (nulls become False)."""
         if self.format != "b":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Boolean ('b')"
+                t"Series '{self.name}' is format '{self.format}', not Boolean ('b')"
             )
         var n = self.length
         var out = List[Bool](capacity=n)
@@ -666,93 +614,65 @@ struct Series(Copyable, Movable):
 
     def temporal_unit(self) raises -> String:
         """Returns the temporal unit string ('d', 's', 'ms', 'us', 'ns')."""
-        if self.format == "tdD":
-            return "d"
-        elif self.format.startswith("tss"):
-            return "s"
-        elif self.format.startswith("tsm"):
-            return "ms"
-        elif self.format.startswith("tsu"):
-            return "us"
-        elif self.format.startswith("tsn"):
-            return "ns"
-        elif self.format == "tDs":
-            return "s"
-        elif self.format == "tDm":
-            return "ms"
-        elif self.format == "tDu":
-            return "us"
-        elif self.format == "tDn":
-            return "ns"
-        raise Error(
-            "Series '"
-            + self.name
-            + "' format '"
-            + self.format
-            + "' is not a supported temporal type"
-        )
+        match self.format:
+            case "tdD":
+                return "d"
+            case fmt if fmt.startswith("tss"):
+                return "s"
+            case fmt if fmt.startswith("tsm"):
+                return "ms"
+            case fmt if fmt.startswith("tsu"):
+                return "us"
+            case fmt if fmt.startswith("tsn"):
+                return "ns"
+            case "tDs":
+                return "s"
+            case "tDm":
+                return "ms"
+            case "tDu":
+                return "us"
+            case "tDn":
+                return "ns"
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' is not a supported"
+                    t" temporal type"
+                )
 
-    def as_date32_ptr(self) raises -> Pointer[Int32, MutUntrackedOrigin]:
+    def as_date32_ptr(self) raises -> MutPointer[Int32, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Date32 ('tdD') Int32 buffer."""
         if self.format != "tdD":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Date32 ('tdD')"
+                t"Series '{self.name}' is format '{self.format}', not Date32 ('tdD')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Int32]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Int32](1).unsafe_offset(self.offset)
 
-    def as_timestamp_ptr(self) raises -> Pointer[Int64, MutUntrackedOrigin]:
+    def as_timestamp_ptr(self) raises -> MutPointer[Int64, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Timestamp ('ts*') Int64 buffer."""
         if not self.is_datetime():
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Timestamp ('ts*')"
+                t"Series '{self.name}' is format '{self.format}', not Timestamp ('ts*')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Int64]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Int64](1).unsafe_offset(self.offset)
 
-    def as_duration_ptr(self) raises -> Pointer[Int64, MutUntrackedOrigin]:
+    def as_duration_ptr(self) raises -> MutPointer[Int64, MutUntrackedOrigin]:
         """Returns a typed pointer to the underlying Duration ('tD*') Int64 buffer."""
         if not self.is_duration():
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Duration ('tD*')"
+                t"Series '{self.name}' is format '{self.format}', not Duration ('tD*')"
             )
-        return (
-            self.buffers[unsafe_offset=1]
-            .unsafe_bitcast[Int64]()
-            .unsafe_offset(self.offset)
-        )
+        return self._buffer_ptr[Int64](1).unsafe_offset(self.offset)
 
     def get_date_days(self, idx: Int) raises -> Int32:
         """Returns days since Unix epoch (1970-01-01) for a Date32 element."""
         return self.as_date32_ptr()[unsafe_offset=idx]
 
     def get_date_iso(self, idx: Int) raises -> String:
-        """Formats a Date32 element as an ISO-8601 date string ('YYYY-MM-DD' or 'null')."""
+        """Formats a Date32 element as an ISO-8601 date string ('YYYY-MM-DD' or 'null').
+        """
         if self.format != "tdD":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Date32 ('tdD')"
+                t"Series '{self.name}' is format '{self.format}', not Date32 ('tdD')"
             )
         if self.is_null(idx):
             return "null"
@@ -767,11 +687,7 @@ struct Series(Copyable, Movable):
         var unit = self.temporal_unit()
         if not self.is_datetime():
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Datetime ('ts*')"
+                t"Series '{self.name}' is format '{self.format}', not Datetime ('ts*')"
             )
         if self.is_null(idx):
             return "null"
@@ -786,11 +702,7 @@ struct Series(Copyable, Movable):
         var unit = self.temporal_unit()
         if not self.is_duration():
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Duration ('tD*')"
+                t"Series '{self.name}' is format '{self.format}', not Duration ('tD*')"
             )
         if self.is_null(idx):
             return "null"
@@ -806,23 +718,22 @@ struct Series(Copyable, Movable):
         )
 
     def _get_int64_like(self, idx: Int) raises -> Int64:
-        if self.format == "l":
-            return self.get_int64(idx)
-        elif self.format == "i":
-            return Int64(self.get_int32(idx))
-        elif self.format == "tdD":
-            return Int64(self.get_date_days(idx))
-        elif self.format.startswith("ts"):
-            return self.get_timestamp(idx)
-        elif self.format.startswith("tD"):
-            return self.get_duration(idx)
-        raise Error(
-            "Series '"
-            + self.name
-            + "' format '"
-            + self.format
-            + "' is not integer or temporal"
-        )
+        match self.format:
+            case "l":
+                return self.get_int64(idx)
+            case "i":
+                return Int64(self.get_int32(idx))
+            case "tdD":
+                return Int64(self.get_date_days(idx))
+            case fmt if fmt.startswith("ts"):
+                return self.get_timestamp(idx)
+            case fmt if fmt.startswith("tD"):
+                return self.get_duration(idx)
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' is not integer or"
+                    t" temporal"
+                )
 
     def sum_float64(self) raises -> Float64:
         """Computes the sum of all elements using SIMD vector loads.
@@ -904,26 +815,23 @@ struct Series(Copyable, Movable):
         Raises:
             Error: If the format is not convertible to Float64.
         """
-        if self.format == "g":
-            return self.get_float64(idx)
-        elif self.format == "f":
-            return Float64(self.get_float32(idx))
-        elif self.format == "l":
-            return Float64(self.get_int64(idx))
-        elif self.format == "i":
-            return Float64(self.get_int32(idx))
-        else:
-            raise Error(
-                "Series '"
-                + self.name
-                + "' format '"
-                + self.format
-                + "' cannot be converted to Float64"
-            )
+        match self.format:
+            case "g":
+                return self.get_float64(idx)
+            case "f":
+                return Float64(self.get_float32(idx))
+            case "l":
+                return Float64(self.get_int64(idx))
+            case "i":
+                return Float64(self.get_int32(idx))
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' cannot be converted"
+                    t" to Float64"
+                )
 
     def sum_float32(self) raises -> Float32:
-        """Computes the sum of all elements using SIMD vector loads for Float32.
-        """
+        """Computes the sum of all elements using SIMD vector loads for Float32."""
         var ptr = self.as_float32_ptr()
         var n = self.length
         var total = Float32(0.0)
@@ -937,8 +845,7 @@ struct Series(Copyable, Movable):
         return total
 
     def sum_int32(self) raises -> Int32:
-        """Computes the sum of all elements using SIMD vector loads for Int32.
-        """
+        """Computes the sum of all elements using SIMD vector loads for Int32."""
         var ptr = self.as_int32_ptr()
         var n = self.length
         var total = Int32(0)
@@ -1110,19 +1017,14 @@ struct Series(Copyable, Movable):
     def var_float64(self, ddof: Int = 1) raises -> Float64:
         """Computes sample variance of the Float64 Series using SIMD."""
         if self.length <= ddof:
-            raise Error(
-                "Not enough elements to compute variance with ddof="
-                + String(ddof)
-            )
+            raise Error(t"Not enough elements to compute variance with ddof={ddof}")
         var mean = self.mean_float64()
         var ptr = self.as_float64_ptr()
         var n = self.length
         var total_sq_diff = Float64(0.0)
         comptime simd_w = 4
 
-        def var_chunk[
-            simd_width: Int
-        ](idx: Int) {mut total_sq_diff, imm ptr, imm mean}:
+        def var_chunk[simd_width: Int](idx: Int) {mut total_sq_diff, imm ptr, imm mean}:
             var v = ptr.unsafe_load[width=simd_width](idx)
             var diff = v - mean
             total_sq_diff += (diff * diff).reduce_add()
@@ -1138,79 +1040,67 @@ struct Series(Copyable, Movable):
 
     def sum(self) raises -> Float64:
         """Dynamically computes the sum across any numeric Series type."""
-        if self.format == "g":
-            return self.sum_float64()
-        elif self.format == "f":
-            return Float64(self.sum_float32())
-        elif self.format == "l":
-            return Float64(self.sum_int64())
-        elif self.format == "i":
-            return Float64(self.sum_int32())
-        else:
-            raise Error(
-                "Series '"
-                + self.name
-                + "' format '"
-                + self.format
-                + "' does not support sum"
-            )
+        match self.format:
+            case "g":
+                return self.sum_float64()
+            case "f":
+                return Float64(self.sum_float32())
+            case "l":
+                return Float64(self.sum_int64())
+            case "i":
+                return Float64(self.sum_int32())
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' does not support sum"
+                )
 
     def mean(self) raises -> Float64:
         """Dynamically computes the mean across any numeric Series type."""
-        if self.format == "g":
-            return self.mean_float64()
-        elif self.format == "f":
-            return Float64(self.mean_float32())
-        elif self.format == "l":
-            return self.mean_int64()
-        elif self.format == "i":
-            return Float64(self.mean_int32())
-        else:
-            raise Error(
-                "Series '"
-                + self.name
-                + "' format '"
-                + self.format
-                + "' does not support mean"
-            )
+        match self.format:
+            case "g":
+                return self.mean_float64()
+            case "f":
+                return Float64(self.mean_float32())
+            case "l":
+                return self.mean_int64()
+            case "i":
+                return Float64(self.mean_int32())
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' does not support mean"
+                )
 
     def min(self) raises -> Float64:
         """Dynamically computes the min across any numeric Series type."""
-        if self.format == "g":
-            return self.min_float64()
-        elif self.format == "f":
-            return Float64(self.min_float32())
-        elif self.format == "l":
-            return Float64(self.min_int64())
-        elif self.format == "i":
-            return Float64(self.min_int32())
-        else:
-            raise Error(
-                "Series '"
-                + self.name
-                + "' format '"
-                + self.format
-                + "' does not support min"
-            )
+        match self.format:
+            case "g":
+                return self.min_float64()
+            case "f":
+                return Float64(self.min_float32())
+            case "l":
+                return Float64(self.min_int64())
+            case "i":
+                return Float64(self.min_int32())
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' does not support min"
+                )
 
     def max(self) raises -> Float64:
         """Dynamically computes the max across any numeric Series type."""
-        if self.format == "g":
-            return self.max_float64()
-        elif self.format == "f":
-            return Float64(self.max_float32())
-        elif self.format == "l":
-            return Float64(self.max_int64())
-        elif self.format == "i":
-            return Float64(self.max_int32())
-        else:
-            raise Error(
-                "Series '"
-                + self.name
-                + "' format '"
-                + self.format
-                + "' does not support max"
-            )
+        match self.format:
+            case "g":
+                return self.max_float64()
+            case "f":
+                return Float64(self.max_float32())
+            case "l":
+                return Float64(self.max_int64())
+            case "i":
+                return Float64(self.max_int32())
+            case _:
+                raise Error(
+                    t"Series '{self.name}' format '{self.format}' does not support max"
+                )
 
     def var(self, ddof: Int = 1) raises -> Float64:
         """Dynamically computes variance across Float64 series."""
@@ -1223,12 +1113,7 @@ struct Series(Copyable, Movable):
     def __add__(self, other: Series) raises -> List[Float64]:
         """Element-wise addition with another Series."""
         if self.length != other.length:
-            raise Error(
-                "Series lengths do not match: "
-                + String(self.length)
-                + " vs "
-                + String(other.length)
-            )
+            raise Error(t"Series lengths do not match: {self.length} vs {other.length}")
         var n = self.length
         var res = List[Float64](capacity=n)
         res.resize(n, 0.0)
@@ -1261,9 +1146,7 @@ struct Series(Copyable, Movable):
         if self.format == "g":
             var p1 = self.as_float64_ptr()
 
-            def chunk[
-                simd_width: Int
-            ](idx: Int) {imm p1, imm scalar, mut res_ptr}:
+            def chunk[simd_width: Int](idx: Int) {imm p1, imm scalar, mut res_ptr}:
                 var v1 = p1.unsafe_load[width=simd_width](idx)
                 res_ptr.unsafe_store[width=simd_width](idx, v1 + scalar)
 
@@ -1279,12 +1162,7 @@ struct Series(Copyable, Movable):
     def __sub__(self, other: Series) raises -> List[Float64]:
         """Element-wise subtraction with another Series."""
         if self.length != other.length:
-            raise Error(
-                "Series lengths do not match: "
-                + String(self.length)
-                + " vs "
-                + String(other.length)
-            )
+            raise Error(t"Series lengths do not match: {self.length} vs {other.length}")
         var n = self.length
         var res = List[Float64](capacity=n)
         res.resize(n, 0.0)
@@ -1317,9 +1195,7 @@ struct Series(Copyable, Movable):
         if self.format == "g":
             var p1 = self.as_float64_ptr()
 
-            def chunk[
-                simd_width: Int
-            ](idx: Int) {imm p1, imm scalar, mut res_ptr}:
+            def chunk[simd_width: Int](idx: Int) {imm p1, imm scalar, mut res_ptr}:
                 var v1 = p1.unsafe_load[width=simd_width](idx)
                 res_ptr.unsafe_store[width=simd_width](idx, v1 - scalar)
 
@@ -1332,12 +1208,7 @@ struct Series(Copyable, Movable):
     def __mul__(self, other: Series) raises -> List[Float64]:
         """Element-wise multiplication with another Series."""
         if self.length != other.length:
-            raise Error(
-                "Series lengths do not match: "
-                + String(self.length)
-                + " vs "
-                + String(other.length)
-            )
+            raise Error(t"Series lengths do not match: {self.length} vs {other.length}")
         var n = self.length
         var res = List[Float64](capacity=n)
         res.resize(n, 0.0)
@@ -1370,9 +1241,7 @@ struct Series(Copyable, Movable):
         if self.format == "g":
             var p1 = self.as_float64_ptr()
 
-            def chunk[
-                simd_width: Int
-            ](idx: Int) {imm p1, imm scalar, mut res_ptr}:
+            def chunk[simd_width: Int](idx: Int) {imm p1, imm scalar, mut res_ptr}:
                 var v1 = p1.unsafe_load[width=simd_width](idx)
                 res_ptr.unsafe_store[width=simd_width](idx, v1 * scalar)
 
@@ -1388,12 +1257,7 @@ struct Series(Copyable, Movable):
     def __truediv__(self, other: Series) raises -> List[Float64]:
         """Element-wise division with another Series."""
         if self.length != other.length:
-            raise Error(
-                "Series lengths do not match: "
-                + String(self.length)
-                + " vs "
-                + String(other.length)
-            )
+            raise Error(t"Series lengths do not match: {self.length} vs {other.length}")
         var n = self.length
         var res = List[Float64](capacity=n)
         res.resize(n, 0.0)
@@ -1426,9 +1290,7 @@ struct Series(Copyable, Movable):
         if self.format == "g":
             var p1 = self.as_float64_ptr()
 
-            def chunk[
-                simd_width: Int
-            ](idx: Int) {imm p1, imm scalar, mut res_ptr}:
+            def chunk[simd_width: Int](idx: Int) {imm p1, imm scalar, mut res_ptr}:
                 var v1 = p1.unsafe_load[width=simd_width](idx)
                 res_ptr.unsafe_store[width=simd_width](idx, v1 / scalar)
 
@@ -1451,11 +1313,7 @@ struct Series(Copyable, Movable):
         """
         if self.format != "g":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Float64 ('g')"
+                t"Series '{self.name}' is format '{self.format}', not Float64 ('g')"
             )
         var n = self.length
         var res = List[Float64](capacity=n)
@@ -1479,11 +1337,7 @@ struct Series(Copyable, Movable):
         """
         if self.format != "l":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is format '"
-                + self.format
-                + "', not Int64 ('l')"
+                t"Series '{self.name}' is format '{self.format}', not Int64 ('l')"
             )
         var n = self.length
         var res = List[Int64](capacity=n)
@@ -1530,23 +1384,22 @@ struct Series(Copyable, Movable):
                 out.append(False)
             else:
                 var v = self.get_float(i)
-                comptime if op == ">":
-                    out.append(v > scalar)
-                elif op == ">=":
-                    out.append(v >= scalar)
-                elif op == "<":
-                    out.append(v < scalar)
-                elif op == "<=":
-                    out.append(v <= scalar)
-                elif op == "==":
-                    out.append(v == scalar)
-                else:
-                    out.append(v != scalar)
+                comptime match op:
+                    case ">":
+                        out.append(v > scalar)
+                    case ">=":
+                        out.append(v >= scalar)
+                    case "<":
+                        out.append(v < scalar)
+                    case "<=":
+                        out.append(v <= scalar)
+                    case "==":
+                        out.append(v == scalar)
+                    case _:
+                        out.append(v != scalar)
         return BooleanSeries(out^, name=self.name)
 
-    def _cmp_scalar_int[
-        op: StaticString
-    ](self, scalar: Int) raises -> BooleanSeries:
+    def _cmp_scalar_int[op: StaticString](self, scalar: Int) raises -> BooleanSeries:
         var n = self.length
         var out = List[Bool](capacity=n)
         if self._is_int64_like():
@@ -1556,18 +1409,19 @@ struct Series(Copyable, Movable):
                     out.append(False)
                 else:
                     var v = self._get_int64_like(i)
-                    comptime if op == ">":
-                        out.append(v > s64)
-                    elif op == ">=":
-                        out.append(v >= s64)
-                    elif op == "<":
-                        out.append(v < s64)
-                    elif op == "<=":
-                        out.append(v <= s64)
-                    elif op == "==":
-                        out.append(v == s64)
-                    else:
-                        out.append(v != s64)
+                    comptime match op:
+                        case ">":
+                            out.append(v > s64)
+                        case ">=":
+                            out.append(v >= s64)
+                        case "<":
+                            out.append(v < s64)
+                        case "<=":
+                            out.append(v <= s64)
+                        case "==":
+                            out.append(v == s64)
+                        case _:
+                            out.append(v != s64)
         else:
             var sf = Float64(scalar)
             for i in range(n):
@@ -1575,30 +1429,25 @@ struct Series(Copyable, Movable):
                     out.append(False)
                 else:
                     var v = self.get_float(i)
-                    comptime if op == ">":
-                        out.append(v > sf)
-                    elif op == ">=":
-                        out.append(v >= sf)
-                    elif op == "<":
-                        out.append(v < sf)
-                    elif op == "<=":
-                        out.append(v <= sf)
-                    elif op == "==":
-                        out.append(v == sf)
-                    else:
-                        out.append(v != sf)
+                    comptime match op:
+                        case ">":
+                            out.append(v > sf)
+                        case ">=":
+                            out.append(v >= sf)
+                        case "<":
+                            out.append(v < sf)
+                        case "<=":
+                            out.append(v <= sf)
+                        case "==":
+                            out.append(v == sf)
+                        case _:
+                            out.append(v != sf)
         return BooleanSeries(out^, name=self.name)
 
-    def _cmp_scalar_str[
-        op: StaticString
-    ](self, scalar: String) raises -> BooleanSeries:
+    def _cmp_scalar_str[op: StaticString](self, scalar: String) raises -> BooleanSeries:
         if self.format != "u" and self.format != "U" and self.format != "vu":
             raise Error(
-                "Series '"
-                + self.name
-                + "' is not a string column (format '"
-                + self.format
-                + "')"
+                t"Series '{self.name}' is not a string column (format '{self.format}')"
             )
         var n = self.length
         var out = List[Bool](capacity=n)
@@ -1607,38 +1456,27 @@ struct Series(Copyable, Movable):
                 out.append(False)
             else:
                 var v = self.get_as_string(i)
-                comptime if op == "==":
-                    out.append(v == scalar)
-                elif op == "!=":
-                    out.append(v != scalar)
-                elif op == "contains":
-                    out.append(v.find(scalar) >= 0)
-                elif op == "startswith":
-                    out.append(v.startswith(scalar))
-                else:
-                    out.append(v.endswith(scalar))
+                comptime match op:
+                    case "==":
+                        out.append(v == scalar)
+                    case "!=":
+                        out.append(v != scalar)
+                    case "contains":
+                        out.append(v.find(scalar) is not None)
+                    case "startswith":
+                        out.append(v.startswith(scalar))
+                    case _:
+                        out.append(v.endswith(scalar))
         return BooleanSeries(out^, name=self.name)
 
-    def _cmp_series[
-        op: StaticString
-    ](self, other: Series) raises -> BooleanSeries:
+    def _cmp_series[op: StaticString](self, other: Series) raises -> BooleanSeries:
         if self.length != other.length:
-            raise Error(
-                "Series lengths do not match: "
-                + String(self.length)
-                + " vs "
-                + String(other.length)
-            )
+            raise Error(t"Series lengths do not match: {self.length} vs {other.length}")
         var n = self.length
         var out = List[Bool](capacity=n)
         var both_str = (
-            (self.format == "u" or self.format == "U" or self.format == "vu")
-            and (
-                other.format == "u"
-                or other.format == "U"
-                or other.format == "vu"
-            )
-        )
+            self.format == "u" or self.format == "U" or self.format == "vu"
+        ) and (other.format == "u" or other.format == "U" or other.format == "vu")
         var both_bool = self.format == "b" and other.format == "b"
         var both_int = self._is_int64_like() and other._is_int64_like()
 
@@ -1648,59 +1486,63 @@ struct Series(Copyable, Movable):
             elif both_str:
                 var a = self.get_as_string(i)
                 var b = other.get_as_string(i)
-                comptime if op == ">":
-                    out.append(a > b)
-                elif op == ">=":
-                    out.append(a >= b)
-                elif op == "<":
-                    out.append(a < b)
-                elif op == "<=":
-                    out.append(a <= b)
-                elif op == "==":
-                    out.append(a == b)
-                else:
-                    out.append(a != b)
+                comptime match op:
+                    case ">":
+                        out.append(a > b)
+                    case ">=":
+                        out.append(a >= b)
+                    case "<":
+                        out.append(a < b)
+                    case "<=":
+                        out.append(a <= b)
+                    case "==":
+                        out.append(a == b)
+                    case _:
+                        out.append(a != b)
             elif both_bool:
                 var a = self.get_bool(i)
                 var b = other.get_bool(i)
-                comptime if op == "==":
-                    out.append(a == b)
-                elif op == "!=":
-                    out.append(a != b)
-                else:
-                    raise Error(
-                        "Ordering comparison not supported on Boolean Series"
-                    )
+                comptime match op:
+                    case "==":
+                        out.append(a == b)
+                    case "!=":
+                        out.append(a != b)
+                    case _:
+                        raise Error(
+                            "Ordering comparison not supported on Boolean Series"
+                        )
             elif both_int:
                 var a = self._get_int64_like(i)
                 var b = other._get_int64_like(i)
-                comptime if op == ">":
-                    out.append(a > b)
-                elif op == ">=":
-                    out.append(a >= b)
-                elif op == "<":
-                    out.append(a < b)
-                elif op == "<=":
-                    out.append(a <= b)
-                elif op == "==":
-                    out.append(a == b)
-                else:
-                    out.append(a != b)
+                comptime match op:
+                    case ">":
+                        out.append(a > b)
+                    case ">=":
+                        out.append(a >= b)
+                    case "<":
+                        out.append(a < b)
+                    case "<=":
+                        out.append(a <= b)
+                    case "==":
+                        out.append(a == b)
+                    case _:
+                        out.append(a != b)
             else:
                 var a = self.get_float(i)
                 var b = other.get_float(i)
-                comptime if op == ">":
-                    out.append(a > b)
-                elif op == ">=":
-                    out.append(a >= b)
-                elif op == "<":
-                    out.append(a < b)
-                elif op == "<=":
-                    out.append(a <= b)
-                elif op == "==":
-                    out.append(a == b)
-                else:
-                    out.append(a != b)
+                comptime match op:
+                    case ">":
+                        out.append(a > b)
+                    case ">=":
+                        out.append(a >= b)
+                    case "<":
+                        out.append(a < b)
+                    case "<=":
+                        out.append(a <= b)
+                    case "==":
+                        out.append(a == b)
+                    case _:
+                        out.append(a != b)
         return BooleanSeries(out^, name=self.name)
 
     def __gt__(self, scalar: Float64) raises -> BooleanSeries:
@@ -1808,9 +1650,7 @@ struct DataFrame(Movable, Writable):
             self._col_formats.append(self._table.get_column_format(i))
 
     @staticmethod
-    def read_csv(
-        path: String, try_parse_dates: Bool = False
-    ) raises -> DataFrame:
+    def read_csv(path: String, try_parse_dates: Bool = False) raises -> DataFrame:
         """Reads a CSV file into a DataFrame using the Polars multithreaded reader.
 
         Args:
@@ -1823,13 +1663,25 @@ struct DataFrame(Movable, Writable):
         Raises:
             Error: If the file path is invalid, parsing fails, or allocation fails.
         """
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        if try_parse_dates:
-            _ = MolarsBridge.read_csv_ex(path, True, array_ptr, schema_ptr)
-        else:
-            _ = MolarsBridge.read_csv(path, array_ptr, schema_ptr)
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            if try_parse_dates:
+                _ = MolarsBridge.read_csv_ex(
+                    path,
+                    True,
+                    array_alloc.unsafe_ptr(),
+                    schema_alloc.unsafe_ptr(),
+                )
+            else:
+                _ = MolarsBridge.read_csv(
+                    path, array_alloc.unsafe_ptr(), schema_alloc.unsafe_ptr()
+                )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     @staticmethod
@@ -1845,16 +1697,21 @@ struct DataFrame(Movable, Writable):
         Raises:
             Error: If the file cannot be opened, metadata is corrupted, or parsing fails.
         """
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.read_parquet(path, array_ptr, schema_ptr)
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.read_parquet(
+                path, array_alloc.unsafe_ptr(), schema_alloc.unsafe_ptr()
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     @staticmethod
-    def sql(
-        query: String, table_name: String, file_path: String
-    ) raises -> DataFrame:
+    def sql(query: String, table_name: String, file_path: String) raises -> DataFrame:
         """Executes a SQL query against a dataset using the Polars SQLContext engine.
 
         Registers the dataset as a LazyFrame, applies query optimizations, and
@@ -1871,12 +1728,21 @@ struct DataFrame(Movable, Writable):
         Raises:
             Error: On invalid SQL syntax, plan execution error, or read failure.
         """
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.sql_query(
-            query, table_name, file_path, array_ptr, schema_ptr
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.sql_query(
+                query,
+                table_name,
+                file_path,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def num_rows(self) -> Int:
@@ -1925,10 +1791,7 @@ struct DataFrame(Movable, Writable):
         Returns:
             List of column name strings.
         """
-        var res = List[String]()
-        for i in range(len(self._col_names)):
-            res.append(self._col_names[i])
-        return res^
+        return self._col_names.copy()
 
     def column_index(self, name: String) raises -> Int:
         """Finds the zero-based column index for a given column name.
@@ -1945,7 +1808,7 @@ struct DataFrame(Movable, Writable):
         for i in range(len(self._col_names)):
             if self._col_names[i] == name:
                 return i
-        raise Error("Column not found: " + name)
+        raise Error(t"Column not found: {name}")
 
     def column(self, name: String) raises -> Series:
         """Extracts a column Series by name with zero memory copies.
@@ -1975,7 +1838,7 @@ struct DataFrame(Movable, Writable):
             Error: If the index is out of range [0, num_cols - 1].
         """
         if idx < 0 or idx >= len(self._col_names):
-            raise Error("Column index out of range: " + String(idx))
+            raise Error(t"Column index out of range: {idx}")
 
         var col_array = self._table.get_column_array(idx)
         var name = self._col_names[idx]
@@ -2033,7 +1896,7 @@ struct DataFrame(Movable, Writable):
             Error: If writing to the file fails.
         """
         _ = MolarsBridge.write_csv(
-            self._table.array_ptr, self._table.schema_ptr, path
+            self._table.array_ptr(), self._table.schema_ptr(), path
         )
 
     def write_parquet(self, path: String) raises:
@@ -2046,7 +1909,7 @@ struct DataFrame(Movable, Writable):
             Error: If writing to the file fails.
         """
         _ = MolarsBridge.write_parquet(
-            self._table.array_ptr, self._table.schema_ptr, path
+            self._table.array_ptr(), self._table.schema_ptr(), path
         )
 
     def head(self, n: Int = 5) raises -> DataFrame:
@@ -2063,17 +1926,22 @@ struct DataFrame(Movable, Writable):
             count = 0
         if count > self.height():
             count = self.height()
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.slice_df(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            0,
-            count,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.slice_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                0,
+                count,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def tail(self, n: Int = 5) raises -> DataFrame:
@@ -2091,17 +1959,22 @@ struct DataFrame(Movable, Writable):
         if count > self.height():
             count = self.height()
         var offset = Int64(self.height() - count)
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.slice_df(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            offset,
-            count,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.slice_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                offset,
+                count,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def select(self, columns: List[String]) raises -> DataFrame:
@@ -2113,17 +1986,22 @@ struct DataFrame(Movable, Writable):
         Returns:
             A new DataFrame containing only the selected columns.
         """
-        var csv_cols = _join_csv(columns)
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.select_columns(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            csv_cols,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var csv_cols = ",".join(columns)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.select_columns(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                csv_cols,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def drop(self, columns: List[String]) raises -> DataFrame:
@@ -2135,17 +2013,22 @@ struct DataFrame(Movable, Writable):
         Returns:
             A new DataFrame without the specified columns.
         """
-        var csv_cols = _join_csv(columns)
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.drop_columns(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            csv_cols,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var csv_cols = ",".join(columns)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.drop_columns(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                csv_cols,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def rename(self, old_name: String, new_name: String) raises -> DataFrame:
@@ -2158,58 +2041,62 @@ struct DataFrame(Movable, Writable):
         Returns:
             A new DataFrame with the column renamed.
         """
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.rename_column(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            old_name,
-            new_name,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.rename_column(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                old_name,
+                new_name,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def filter(self, mask: List[Bool]) raises -> DataFrame:
         """Filters DataFrame rows using a boolean mask list."""
         var n = len(mask)
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
         if n == 0:
             try:
                 _ = MolarsBridge.filter_df(
-                    self._table.array_ptr,
-                    self._table.schema_ptr,
-                    null_ptr[UInt8](),
+                    self._table.array_ptr(),
+                    self._table.schema_ptr(),
+                    Optional[ImmPointer[UInt8, ImmStaticOrigin]](None),
                     0,
-                    array_ptr,
-                    schema_ptr,
+                    array_alloc.unsafe_ptr(),
+                    schema_alloc.unsafe_ptr(),
                 )
             except e:
-                array_ptr.unsafe_free()
-                schema_ptr.unsafe_free()
+                dealloc(array_alloc^)
+                dealloc(schema_alloc^)
                 raise e^
         else:
-            var mask_buf = unsafe_alloc[UInt8](n)
-            for i in range(n):
-                mask_buf[unsafe_offset=i] = UInt8(1) if mask[i] else UInt8(0)
+            var mask_buf = List[UInt8](capacity=n)
+            for v in mask:
+                mask_buf.append(UInt8(1) if v else UInt8(0))
             try:
                 _ = MolarsBridge.filter_df(
-                    self._table.array_ptr,
-                    self._table.schema_ptr,
-                    mask_buf,
+                    self._table.array_ptr(),
+                    self._table.schema_ptr(),
+                    Optional(mask_buf.unsafe_ptr().as_imm()),
                     n,
-                    array_ptr,
-                    schema_ptr,
+                    array_alloc.unsafe_ptr(),
+                    schema_alloc.unsafe_ptr(),
                 )
             except e:
-                mask_buf.unsafe_free()
-                array_ptr.unsafe_free()
-                schema_ptr.unsafe_free()
+                dealloc(array_alloc^)
+                dealloc(schema_alloc^)
                 raise e^
-            mask_buf.unsafe_free()
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+            _ = mask_buf
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def filter(self, mask: BooleanSeries) raises -> DataFrame:
@@ -2224,18 +2111,23 @@ struct DataFrame(Movable, Writable):
     ) raises -> DataFrame:
         """Sorts the DataFrame by one or more comma-separated column names."""
         var desc_str = "true" if descending else "false"
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.sort_df(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            by,
-            desc_str,
-            nulls_last,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.sort_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                by,
+                desc_str,
+                nulls_last,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def sort(
@@ -2245,7 +2137,7 @@ struct DataFrame(Movable, Writable):
         nulls_last: Bool = False,
     ) raises -> DataFrame:
         """Sorts the DataFrame by a list of columns with a shared sort direction."""
-        return self.sort(_join_csv(by), descending, nulls_last)
+        return self.sort(",".join(by), descending, nulls_last)
 
     def sort(
         self,
@@ -2255,20 +2147,25 @@ struct DataFrame(Movable, Writable):
     ) raises -> DataFrame:
         """Sorts the DataFrame by a list of columns with per-column sort directions."""
         var desc_strs = List[String](capacity=len(descending))
-        for i in range(len(descending)):
-            desc_strs.append("true" if descending[i] else "false")
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.sort_df(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            _join_csv(by),
-            _join_csv(desc_strs),
-            nulls_last,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        for d in descending:
+            desc_strs.append("true" if d else "false")
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.sort_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                ",".join(by),
+                ",".join(desc_strs),
+                nulls_last,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def join(
@@ -2278,20 +2175,25 @@ struct DataFrame(Movable, Writable):
         how: String = "inner",
     ) raises -> DataFrame:
         """Joins this DataFrame with another DataFrame on shared column name(s)."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.join_df(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            other._table.array_ptr,
-            other._table.schema_ptr,
-            on,
-            on,
-            how,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.join_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                other._table.array_ptr(),
+                other._table.schema_ptr(),
+                on,
+                on,
+                how,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def join(
@@ -2302,21 +2204,27 @@ struct DataFrame(Movable, Writable):
         right_on: String,
         how: String = "inner",
     ) raises -> DataFrame:
-        """Joins this DataFrame with another DataFrame on distinct left/right column names."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.join_df(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            other._table.array_ptr,
-            other._table.schema_ptr,
-            left_on,
-            right_on,
-            how,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        """Joins this DataFrame with another DataFrame on distinct left/right column names.
+        """
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.join_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                other._table.array_ptr(),
+                other._table.schema_ptr(),
+                left_on,
+                right_on,
+                how,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def join(
@@ -2325,9 +2233,9 @@ struct DataFrame(Movable, Writable):
         on: List[String],
         how: String = "inner",
     ) raises -> DataFrame:
-        """Joins this DataFrame with another DataFrame on a list of shared column names."""
-        var csv = _join_csv(on)
-        return self.join(other, csv, how)
+        """Joins this DataFrame with another DataFrame on a list of shared column names.
+        """
+        return self.join(other, ",".join(on), how)
 
     def join(
         self,
@@ -2337,11 +2245,12 @@ struct DataFrame(Movable, Writable):
         right_on: List[String],
         how: String = "inner",
     ) raises -> DataFrame:
-        """Joins this DataFrame with another DataFrame on lists of left and right column names."""
+        """Joins this DataFrame with another DataFrame on lists of left and right column names.
+        """
         return self.join(
             other,
-            left_on=_join_csv(left_on),
-            right_on=_join_csv(right_on),
+            left_on=",".join(left_on),
+            right_on=",".join(right_on),
             how=how,
         )
 
@@ -2350,86 +2259,113 @@ struct DataFrame(Movable, Writable):
         return self.drop_nulls("")
 
     def drop_nulls(self, subset: String) raises -> DataFrame:
-        """Drops rows containing null values in the specified comma-separated columns."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.drop_nulls(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            subset,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        """Drops rows containing null values in the specified comma-separated columns.
+        """
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.drop_nulls(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                subset,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def drop_nulls(self, subset: List[String]) raises -> DataFrame:
         """Drops rows containing null values in the specified list of columns."""
-        return self.drop_nulls(_join_csv(subset))
+        return self.drop_nulls(",".join(subset))
 
     def fill_null(self, column: String, value: Float64) raises -> DataFrame:
         """Fills null values in a numeric column with a Float64 scalar."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.fill_null_float64(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            column,
-            value,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.fill_null_float64(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                column,
+                value,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def fill_null(self, column: String, value: Int64) raises -> DataFrame:
         """Fills null values in an integer column with an Int64 scalar."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.fill_null_int64(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            column,
-            value,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.fill_null_int64(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                column,
+                value,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def fill_null(self, column: String, value: String) raises -> DataFrame:
         """Fills null values in a string column with a String scalar."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.fill_null_str(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            column,
-            value,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.fill_null_str(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                column,
+                value,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def fill_null_strategy(
         self, strategy: String, column: String = ""
     ) raises -> DataFrame:
-        """Fills null values using a named strategy ('forward', 'backward', 'min', 'max', 'mean', 'zero', 'one')."""
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.fill_null_strategy(
-            self._table.array_ptr,
-            self._table.schema_ptr,
-            column,
-            strategy,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        """Fills null values using a named strategy ('forward', 'backward', 'min', 'max', 'mean', 'zero', 'one').
+        """
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.fill_null_strategy(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                column,
+                strategy,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
-    def group_by(self, keys: List[String]) -> GroupBy:
+    def group_by(self, keys: List[String]) -> GroupBy[origin_of(self)]:
         """Groups the DataFrame by the specified column names.
 
         Args:
@@ -2439,10 +2375,12 @@ struct DataFrame(Movable, Writable):
             A GroupBy object to perform aggregations.
         """
         return GroupBy(
-            self._table.array_ptr, self._table.schema_ptr, _join_csv(keys)
+            self._table.array_ptr(),
+            self._table.schema_ptr(),
+            ",".join(keys),
         )
 
-    def group_by(self, key: String) -> GroupBy:
+    def group_by(self, key: String) -> GroupBy[origin_of(self)]:
         """Groups the DataFrame by a single column name or comma-separated column names.
 
         Args:
@@ -2451,7 +2389,7 @@ struct DataFrame(Movable, Writable):
         Returns:
             A GroupBy object to perform aggregations.
         """
-        return GroupBy(self._table.array_ptr, self._table.schema_ptr, key)
+        return GroupBy(self._table.array_ptr(), self._table.schema_ptr(), key)
 
     def group_by(self, keys: String, aggs: String) raises -> DataFrame:
         """Directly groups and aggregates the DataFrame.
@@ -2465,11 +2403,11 @@ struct DataFrame(Movable, Writable):
         """
         return self.group_by(keys).agg(aggs)
 
-    def groupby(self, keys: List[String]) -> GroupBy:
+    def groupby(self, keys: List[String]) -> GroupBy[origin_of(self)]:
         """Alias for group_by."""
         return self.group_by(keys)
 
-    def groupby(self, key: String) -> GroupBy:
+    def groupby(self, key: String) -> GroupBy[origin_of(self)]:
         """Alias for group_by."""
         return self.group_by(key)
 
@@ -2491,26 +2429,29 @@ struct DataFrame(Movable, Writable):
                 writer.write(" | ")
         writer.write("\n")
         for c in range(col_count):
-            var type_name = "unknown"
+            var type_name: String
             var fmt = self._col_formats[c]
-            if fmt == "g":
-                type_name = "f64"
-            elif fmt == "f":
-                type_name = "f32"
-            elif fmt == "l":
-                type_name = "i64"
-            elif fmt == "i":
-                type_name = "i32"
-            elif fmt == "b":
-                type_name = "bool"
-            elif fmt == "tdD":
-                type_name = "date"
-            elif fmt.startswith("ts"):
-                type_name = "datetime"
-            elif fmt.startswith("tD"):
-                type_name = "duration"
-            elif fmt == "u" or fmt == "U" or fmt == "vu":
-                type_name = "str"
+            match fmt:
+                case "g":
+                    type_name = "f64"
+                case "f":
+                    type_name = "f32"
+                case "l":
+                    type_name = "i64"
+                case "i":
+                    type_name = "i32"
+                case "b":
+                    type_name = "bool"
+                case "tdD":
+                    type_name = "date"
+                case f if f.startswith("ts"):
+                    type_name = "datetime"
+                case f if f.startswith("tD"):
+                    type_name = "duration"
+                case "u" | "U" | "vu":
+                    type_name = "str"
+                case _:
+                    type_name = "unknown"
             writer.write(type_name)
             if c + 1 < col_count:
                 writer.write(" | ")
@@ -2542,14 +2483,14 @@ struct DataFrame(Movable, Writable):
 
 
 @fieldwise_init
-struct GroupBy(Copyable, Movable):
+struct GroupBy[origin: ImmOrigin](Copyable, Movable):
     """An intermediate groupby grouping object.
 
     Allows executing aggregations over grouped columns using Polars' multithreaded engine.
     """
 
-    var _array: Pointer[ArrowArray, MutUntrackedOrigin]
-    var _schema: Pointer[ArrowSchema, MutUntrackedOrigin]
+    var _array: ImmPointer[ArrowArray, Self.origin]
+    var _schema: ImmPointer[ArrowSchema, Self.origin]
     var _keys_csv: String
 
     def agg(self, aggs_csv: String) raises -> DataFrame:
@@ -2562,17 +2503,22 @@ struct GroupBy(Copyable, Movable):
         Returns:
             An aggregated DataFrame.
         """
-        var array_ptr = unsafe_alloc[ArrowArray](1)
-        var schema_ptr = unsafe_alloc[ArrowSchema](1)
-        _ = MolarsBridge.groupby_agg(
-            self._array,
-            self._schema,
-            self._keys_csv,
-            aggs_csv,
-            array_ptr,
-            schema_ptr,
-        )
-        var managed = ManagedArrowTable(array_ptr, schema_ptr)
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.groupby_agg(
+                self._array,
+                self._schema,
+                self._keys_csv,
+                aggs_csv,
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
     def sum(self, cols_csv: String) raises -> DataFrame:

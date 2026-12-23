@@ -1,20 +1,13 @@
-from std.ffi import c_char, CStringSlice, external_call
-from std.memory import Pointer
-
-
-@always_inline
-def null_ptr[T: AnyType]() -> Pointer[T, MutUntrackedOrigin]:
-    return Pointer[T, MutUntrackedOrigin](unsafe_from_address=Int(0))
+from std.ffi import c_char, CStringSpan, external_call
+from std.memory import Allocation, ImmPointer, Layout, MutPointer, alloc, dealloc
 
 
 @fieldwise_init
-struct ArrowSchema(Copyable, ImplicitlyCopyable, Movable):
+struct ArrowSchema(ImplicitlyCopyable):
     """C ABI layout for schema metadata in the Apache Arrow C Data Interface.
 
     Traits:
         ImplicitlyCopyable: Can be copied implicitly by value.
-        Copyable: Supports explicit copying.
-        Movable: Supports move semantics.
 
     Fields:
         format: Format descriptor string pointer (e.g. 'g', 'l', 'vu').
@@ -23,48 +16,49 @@ struct ArrowSchema(Copyable, ImplicitlyCopyable, Movable):
         flags: Bit flags representing schema properties (e.g. dictionary ordered).
         n_children: Number of child schemas (for nested or struct schemas).
         children: Array of pointers to child ArrowSchema structs.
-        dictionary: Pointer to dictionary encoding schema, or null.
+        dictionary: Pointer to dictionary encoding schema, or None.
         release: Function pointer to release callback for this schema.
         private_data: Pointer to implementation-specific private data.
     """
 
-    var format: Pointer[c_char, MutUntrackedOrigin]
-    var name: Pointer[c_char, MutUntrackedOrigin]
-    var metadata: Pointer[c_char, MutUntrackedOrigin]
+    var format: Optional[MutPointer[c_char, MutUntrackedOrigin]]
+    var name: Optional[MutPointer[c_char, MutUntrackedOrigin]]
+    var metadata: Optional[MutPointer[c_char, MutUntrackedOrigin]]
     var flags: Int64
     var n_children: Int64
-    var children: Pointer[
-        Pointer[ArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin
+    var children: Optional[
+        MutPointer[
+            Optional[MutPointer[ArrowSchema, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
     ]
-    var dictionary: Pointer[ArrowSchema, MutUntrackedOrigin]
-    var release: Pointer[NoneType, MutUntrackedOrigin]
-    var private_data: Pointer[NoneType, MutUntrackedOrigin]
+    var dictionary: Optional[MutPointer[ArrowSchema, MutUntrackedOrigin]]
+    var release: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
+    var private_data: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
 
     def is_released(self) -> Bool:
         """Returns True if the release callback has been cleared to null."""
-        return Int(self.release) == 0
+        return self.release is None
 
     def format_str(self) -> String:
         """Converts the format pointer into a Mojo String."""
-        if Int(self.format) == 0:
+        guard case .some(ptr) = self.format else:
             return ""
-        return String(CStringSlice(unsafe_from_ptr=self.format))
+        return String(CStringSpan(unsafe_from_ptr=ptr))
 
     def name_str(self) -> String:
         """Converts the name pointer into a Mojo String."""
-        if Int(self.name) == 0:
+        guard case .some(ptr) = self.name else:
             return ""
-        return String(CStringSlice(unsafe_from_ptr=self.name))
+        return String(CStringSpan(unsafe_from_ptr=ptr))
 
 
 @fieldwise_init
-struct ArrowArray(Copyable, ImplicitlyCopyable, Movable):
+struct ArrowArray(ImplicitlyCopyable):
     """C ABI layout for a data array in the Apache Arrow C Data Interface.
 
     Traits:
         ImplicitlyCopyable: Can be copied implicitly by value.
-        Copyable: Supports explicit copying.
-        Movable: Supports move semantics.
 
     Fields:
         length: Number of rows/elements in the array.
@@ -74,7 +68,7 @@ struct ArrowArray(Copyable, ImplicitlyCopyable, Movable):
         n_children: Number of child arrays (for struct/nested arrays).
         buffers: Array of raw pointers to data and validity bitmap buffers.
         children: Array of pointers to child ArrowArray structs.
-        dictionary: Pointer to dictionary encoding array, or null.
+        dictionary: Pointer to dictionary encoding array, or None.
         release: Function pointer to release callback for this array.
         private_data: Pointer to implementation-specific private data.
     """
@@ -84,54 +78,57 @@ struct ArrowArray(Copyable, ImplicitlyCopyable, Movable):
     var offset: Int64
     var n_buffers: Int64
     var n_children: Int64
-    var buffers: Pointer[
-        Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin
+    var buffers: Optional[
+        MutPointer[
+            Optional[MutPointer[NoneType, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
     ]
-    var children: Pointer[
-        Pointer[ArrowArray, MutUntrackedOrigin], MutUntrackedOrigin
+    var children: Optional[
+        MutPointer[
+            Optional[MutPointer[ArrowArray, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
     ]
-    var dictionary: Pointer[ArrowArray, MutUntrackedOrigin]
-    var release: Pointer[NoneType, MutUntrackedOrigin]
-    var private_data: Pointer[NoneType, MutUntrackedOrigin]
+    var dictionary: Optional[MutPointer[ArrowArray, MutUntrackedOrigin]]
+    var release: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
+    var private_data: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
 
     def is_released(self) -> Bool:
         """Returns True if the release callback has been cleared to null."""
-        return Int(self.release) == 0
+        return self.release is None
 
 
 struct ManagedArrowTable(Movable):
-    """RAII memory manager for heap-allocated ArrowArray and ArrowSchema pointers.
+    """RAII memory manager for heap-allocated ArrowArray and ArrowSchema allocations.
 
-    Invokes the Arrow C release callbacks and frees pointer allocations
+    Invokes the Arrow C release callbacks and deallocates owned allocations
     when the instance goes out of scope.
 
     Traits:
         Movable: Supports move semantics to transfer ownership.
 
     Fields:
-        array_ptr: Pointer to heap-allocated root ArrowArray struct.
-        schema_ptr: Pointer to heap-allocated root ArrowSchema struct.
-        is_active: Flag indicating whether this instance owns active allocations.
+        _array_alloc: Owned allocation for the root ArrowArray struct.
+        _schema_alloc: Owned allocation for the root ArrowSchema struct.
     """
 
-    var array_ptr: Pointer[ArrowArray, MutUntrackedOrigin]
-    var schema_ptr: Pointer[ArrowSchema, MutUntrackedOrigin]
-    var is_active: Bool
+    var _array_alloc: Allocation[ArrowArray]
+    var _schema_alloc: Allocation[ArrowSchema]
 
     def __init__(
         out self,
-        array_ptr: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema_ptr: Pointer[ArrowSchema, MutUntrackedOrigin],
+        var array_alloc: Allocation[ArrowArray],
+        var schema_alloc: Allocation[ArrowSchema],
     ):
-        """Initializes manager with active pointer ownership.
+        """Initializes manager with owned ArrowArray and ArrowSchema allocations.
 
         Args:
-            array_ptr: Pointer to allocated ArrowArray.
-            schema_ptr: Pointer to allocated ArrowSchema.
+            array_alloc: Owned allocation containing the root ArrowArray.
+            schema_alloc: Owned allocation containing the root ArrowSchema.
         """
-        self.array_ptr = array_ptr
-        self.schema_ptr = schema_ptr
-        self.is_active = True
+        self._array_alloc = array_alloc^
+        self._schema_alloc = schema_alloc^
 
     def __init__(out self, *, deinit move: Self):
         """Move constructor transferring ownership.
@@ -139,36 +136,43 @@ struct ManagedArrowTable(Movable):
         Args:
             move: Source ManagedArrowTable being moved from.
         """
-        self.array_ptr = move.array_ptr
-        self.schema_ptr = move.schema_ptr
-        self.is_active = move.is_active
+        self._array_alloc = move._array_alloc^
+        self._schema_alloc = move._schema_alloc^
 
     def __deinit__(deinit self):
-        """Releases Arrow resources via FFI callbacks and deallocates pointers.
-        """
-        if self.is_active:
-            _ = external_call["molars_release_array", NoneType](self.array_ptr)
-            _ = external_call["molars_release_schema", NoneType](
-                self.schema_ptr
-            )
-            self.array_ptr.unsafe_free()
-            self.schema_ptr.unsafe_free()
+        """Releases Arrow resources via FFI callbacks and deallocates memory."""
+        _ = external_call["molars_release_array", NoneType](
+            self._array_alloc.unsafe_ptr()
+        )
+        _ = external_call["molars_release_schema", NoneType](
+            self._schema_alloc.unsafe_ptr()
+        )
+        dealloc(self._array_alloc^)
+        dealloc(self._schema_alloc^)
+
+    def array_ptr(self) -> ImmPointer[ArrowArray, origin_of(self)]:
+        """Returns a pointer to the owned root ArrowArray struct."""
+        return self._array_alloc.unsafe_ptr().unsafe_origin_cast[origin_of(self)]()
+
+    def schema_ptr(self) -> ImmPointer[ArrowSchema, origin_of(self)]:
+        """Returns a pointer to the owned root ArrowSchema struct."""
+        return self._schema_alloc.unsafe_ptr().unsafe_origin_cast[origin_of(self)]()
 
     def array(self) -> ArrowArray:
         """Returns a copy of the root ArrowArray struct."""
-        return self.array_ptr[]
+        return self._array_alloc.unsafe_ptr()[]
 
     def schema(self) -> ArrowSchema:
         """Returns a copy of the root ArrowSchema struct."""
-        return self.schema_ptr[]
+        return self._schema_alloc.unsafe_ptr()[]
 
     def num_rows(self) -> Int:
         """Returns the row count from the root ArrowArray."""
-        return Int(self.array_ptr[].length)
+        return Int(self._array_alloc.unsafe_ptr()[].length)
 
     def num_cols(self) -> Int:
         """Returns the column count from the root ArrowArray."""
-        return Int(self.array_ptr[].n_children)
+        return Int(self._array_alloc.unsafe_ptr()[].n_children)
 
     def get_column_array(self, col_idx: Int) raises -> ArrowArray:
         """Extracts the child ArrowArray for the specified column index.
@@ -180,11 +184,15 @@ struct ManagedArrowTable(Movable):
             Child ArrowArray for the column.
 
         Raises:
-            Error: If col_idx is out of range.
+            Error: If col_idx is out of range or child pointer is null.
         """
         if col_idx < 0 or col_idx >= self.num_cols():
             raise Error("Column index out of bounds")
-        return self.array_ptr[].children[unsafe_offset=col_idx][]
+        guard case .some(children) = self._array_alloc.unsafe_ptr()[].children else:
+            raise Error("ArrowArray children pointer is null")
+        guard case .some(child_ptr) = children[unsafe_offset=col_idx] else:
+            raise Error(t"ArrowArray child pointer at index {col_idx} is null")
+        return child_ptr[]
 
     def get_column_schema(self, col_idx: Int) raises -> ArrowSchema:
         """Extracts the child ArrowSchema for the specified column index.
@@ -196,11 +204,15 @@ struct ManagedArrowTable(Movable):
             Child ArrowSchema for the column.
 
         Raises:
-            Error: If col_idx is out of range.
+            Error: If col_idx is out of range or child pointer is null.
         """
         if col_idx < 0 or col_idx >= self.num_cols():
             raise Error("Column index out of bounds")
-        return self.schema_ptr[].children[unsafe_offset=col_idx][]
+        guard case .some(children) = self._schema_alloc.unsafe_ptr()[].children else:
+            raise Error("ArrowSchema children pointer is null")
+        guard case .some(child_ptr) = children[unsafe_offset=col_idx] else:
+            raise Error(t"ArrowSchema child pointer at index {col_idx} is null")
+        return child_ptr[]
 
     def get_column_name(self, col_idx: Int) raises -> String:
         """Retrieves the name of the column at col_idx.

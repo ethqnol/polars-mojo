@@ -17,8 +17,6 @@ C ABI layout for a data array in the Apache Arrow C Data Interface.
 
 Traits:
     ImplicitlyCopyable: Can be copied implicitly by value.
-    Copyable: Supports explicit copying.
-    Movable: Supports move semantics.
 
 Fields:
     length: Number of rows/elements in the array.
@@ -28,7 +26,7 @@ Fields:
     n_children: Number of child arrays (for struct/nested arrays).
     buffers: Array of raw pointers to data and validity bitmap buffers.
     children: Array of pointers to child ArrowArray structs.
-    dictionary: Pointer to dictionary encoding array, or null.
+    dictionary: Pointer to dictionary encoding array, or None.
     release: Function pointer to release callback for this array.
     private_data: Pointer to implementation-specific private data.
 
@@ -50,8 +48,6 @@ C ABI layout for schema metadata in the Apache Arrow C Data Interface.
 
 Traits:
     ImplicitlyCopyable: Can be copied implicitly by value.
-    Copyable: Supports explicit copying.
-    Movable: Supports move semantics.
 
 Fields:
     format: Format descriptor string pointer (e.g. 'g', 'l', 'vu').
@@ -60,7 +56,7 @@ Fields:
     flags: Bit flags representing schema properties (e.g. dictionary ordered).
     n_children: Number of child schemas (for nested or struct schemas).
     children: Array of pointers to child ArrowSchema structs.
-    dictionary: Pointer to dictionary encoding schema, or null.
+    dictionary: Pointer to dictionary encoding schema, or None.
     release: Function pointer to release callback for this schema.
     private_data: Pointer to implementation-specific private data.
 
@@ -94,29 +90,28 @@ Converts the name pointer into a Mojo String.
 
 **Implemented Traits**: `AnyType, Deinitable, Movable`
 
-RAII memory manager for heap-allocated ArrowArray and ArrowSchema pointers.
+RAII memory manager for heap-allocated ArrowArray and ArrowSchema allocations.
 
-Invokes the Arrow C release callbacks and frees pointer allocations
+Invokes the Arrow C release callbacks and deallocates owned allocations
 when the instance goes out of scope.
 
 Traits:
     Movable: Supports move semantics to transfer ownership.
 
 Fields:
-    array_ptr: Pointer to heap-allocated root ArrowArray struct.
-    schema_ptr: Pointer to heap-allocated root ArrowSchema struct.
-    is_active: Flag indicating whether this instance owns active allocations.
+    _array_alloc: Owned allocation for the root ArrowArray struct.
+    _schema_alloc: Owned allocation for the root ArrowSchema struct.
 
 #### Methods
 
-##### `def __init__(out self, array_ptr: Pointer[ArrowArray, MutUntrackedOrigin], schema_ptr: Pointer[ArrowSchema, MutUntrackedOrigin])`
+##### `def __init__(out self, var array_alloc: Allocation[ArrowArray], var schema_alloc: Allocation[ArrowSchema])`
 
-Initializes manager with active pointer ownership.
+Initializes manager with owned ArrowArray and ArrowSchema allocations.
 
 **Arguments:**
 
-- `array_ptr` (`Pointer[ArrowArray, MutUntrackedOrigin]`): Pointer to allocated ArrowArray.
-- `schema_ptr` (`Pointer[ArrowSchema, MutUntrackedOrigin]`): Pointer to allocated ArrowSchema.
+- `array_alloc` (`Allocation[ArrowArray]`): Owned allocation containing the root ArrowArray.
+- `schema_alloc` (`Allocation[ArrowSchema]`): Owned allocation containing the root ArrowSchema.
 
 **Returns:** `Self`
 
@@ -136,7 +131,23 @@ Move constructor transferring ownership.
 
 ##### `def __deinit__(deinit self)`
 
-Releases Arrow resources via FFI callbacks and deallocates pointers.
+Releases Arrow resources via FFI callbacks and deallocates memory.
+
+---
+
+##### `def array_ptr(self) -> ImmPointer[ArrowArray, origin_of(self)]`
+
+Returns a pointer to the owned root ArrowArray struct.
+
+**Returns:** `ImmPointer[ArrowArray, origin_of(self)]`
+
+---
+
+##### `def schema_ptr(self) -> ImmPointer[ArrowSchema, origin_of(self)]`
+
+Returns a pointer to the owned root ArrowSchema struct.
+
+**Returns:** `ImmPointer[ArrowSchema, origin_of(self)]`
 
 ---
 
@@ -182,7 +193,7 @@ Extracts the child ArrowArray for the specified column index.
 
 **Returns:** `ArrowArray` - Child ArrowArray for the column.
 
-**Raises:** Error: If col_idx is out of range.
+**Raises:** Error: If col_idx is out of range or child pointer is null.
 
 ---
 
@@ -196,7 +207,7 @@ Extracts the child ArrowSchema for the specified column index.
 
 **Returns:** `ArrowSchema` - Child ArrowSchema for the column.
 
-**Raises:** Error: If col_idx is out of range.
+**Raises:** Error: If col_idx is out of range or child pointer is null.
 
 ---
 
@@ -236,290 +247,290 @@ Retrieves the Arrow format code of the column at col_idx.
 
 #### Methods
 
-##### `def read_csv(path: String, array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def read_csv(path: String, array: MutPointer[ArrowArray], schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
 - `path` (`String`)
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`MutPointer[ArrowArray]`)
+- `schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def read_parquet(path: String, array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def read_parquet(path: String, array: MutPointer[ArrowArray], schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
 - `path` (`String`)
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`MutPointer[ArrowArray]`)
+- `schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def sql_query(query: String, table_name: String, file_path: String, array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def sql_query(query: String, table_name: String, file_path: String, array: MutPointer[ArrowArray], schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
 - `query` (`String`)
 - `table_name` (`String`)
 - `file_path` (`String`)
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`MutPointer[ArrowArray]`)
+- `schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def write_csv(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], path: String) -> Int32`
+##### `def write_csv(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], path: String) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `path` (`String`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def write_parquet(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], path: String) -> Int32`
+##### `def write_parquet(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], path: String) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `path` (`String`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def slice_df(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], offset: Int64, length: Int, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def slice_df(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], offset: Int64, length: Int, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `offset` (`Int64`)
 - `length` (`Int`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def select_columns(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], col_names_csv: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def select_columns(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], col_names_csv: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `col_names_csv` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def drop_columns(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], col_names_csv: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def drop_columns(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], col_names_csv: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `col_names_csv` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def rename_column(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], old_name: String, new_name: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def rename_column(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], old_name: String, new_name: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `old_name` (`String`)
 - `new_name` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def groupby_agg(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], keys_csv: String, aggs_csv: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def groupby_agg(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], keys_csv: String, aggs_csv: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `keys_csv` (`String`)
 - `aggs_csv` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def read_csv_ex(path: String, try_parse_dates: Bool, array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def read_csv_ex(path: String, try_parse_dates: Bool, array: MutPointer[ArrowArray], schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
 - `path` (`String`)
 - `try_parse_dates` (`Bool`)
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`MutPointer[ArrowArray]`)
+- `schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def filter_df(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], mask_ptr: Pointer[UInt8, MutUntrackedOrigin], mask_len: Int, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def filter_df[mask_origin: ImmOrigin = ImmStaticOrigin](array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], mask_ptr: Optional[Pointer[UInt8, mask_origin]], mask_len: Int, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
-- `mask_ptr` (`Pointer[UInt8, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
+- `mask_ptr` (`Optional[Pointer[UInt8, mask_origin]]`)
 - `mask_len` (`Int`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def sort_df(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], by_csv: String, descending_csv: String, nulls_last: Bool, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def sort_df(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], by_csv: String, descending_csv: String, nulls_last: Bool, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `by_csv` (`String`)
 - `descending_csv` (`String`)
 - `nulls_last` (`Bool`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def join_df(left_array: Pointer[ArrowArray, MutUntrackedOrigin], left_schema: Pointer[ArrowSchema, MutUntrackedOrigin], right_array: Pointer[ArrowArray, MutUntrackedOrigin], right_schema: Pointer[ArrowSchema, MutUntrackedOrigin], left_on_csv: String, right_on_csv: String, how: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def join_df(left_array: ImmPointer[ArrowArray], left_schema: ImmPointer[ArrowSchema], right_array: ImmPointer[ArrowArray], right_schema: ImmPointer[ArrowSchema], left_on_csv: String, right_on_csv: String, how: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `left_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `left_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
-- `right_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `right_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `left_array` (`ImmPointer[ArrowArray]`)
+- `left_schema` (`ImmPointer[ArrowSchema]`)
+- `right_array` (`ImmPointer[ArrowArray]`)
+- `right_schema` (`ImmPointer[ArrowSchema]`)
 - `left_on_csv` (`String`)
 - `right_on_csv` (`String`)
 - `how` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def drop_nulls(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], subset_csv: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def drop_nulls(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], subset_csv: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `subset_csv` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def fill_null_float64(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], col_name: String, value: Float64, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def fill_null_float64(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], col_name: String, value: Float64, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `col_name` (`String`)
 - `value` (`Float64`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def fill_null_int64(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], col_name: String, value: Int64, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def fill_null_int64(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], col_name: String, value: Int64, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `col_name` (`String`)
 - `value` (`Int64`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def fill_null_str(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], col_name: String, value: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def fill_null_str(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], col_name: String, value: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `col_name` (`String`)
 - `value` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def fill_null_strategy(array: Pointer[ArrowArray, MutUntrackedOrigin], schema: Pointer[ArrowSchema, MutUntrackedOrigin], col_name: String, strategy: String, out_array: Pointer[ArrowArray, MutUntrackedOrigin], out_schema: Pointer[ArrowSchema, MutUntrackedOrigin]) -> Int32`
+##### `def fill_null_strategy(array: ImmPointer[ArrowArray], schema: ImmPointer[ArrowSchema], col_name: String, strategy: String, out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `array` (`ImmPointer[ArrowArray]`)
+- `schema` (`ImmPointer[ArrowSchema]`)
 - `col_name` (`String`)
 - `strategy` (`String`)
-- `out_array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
-- `out_schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
 
 **Returns:** `Int32`
 
 ---
 
-##### `def release_array(array: Pointer[ArrowArray, MutUntrackedOrigin])`
+##### `def release_array(array: MutPointer[ArrowArray])`
 
 **Arguments:**
 
-- `array` (`Pointer[ArrowArray, MutUntrackedOrigin]`)
+- `array` (`MutPointer[ArrowArray]`)
 
 ---
 
-##### `def release_schema(schema: Pointer[ArrowSchema, MutUntrackedOrigin])`
+##### `def release_schema(schema: MutPointer[ArrowSchema])`
 
 **Arguments:**
 
-- `schema` (`Pointer[ArrowSchema, MutUntrackedOrigin]`)
+- `schema` (`MutPointer[ArrowSchema]`)
 
 ---
 
@@ -1168,7 +1179,7 @@ Fills null values using a named strategy ('forward', 'backward', 'min', 'max', '
 
 ---
 
-##### `def group_by(self, keys: List[String]) -> GroupBy`
+##### `def group_by(self, keys: List[String]) -> GroupBy[origin_of(self)]`
 
 Groups the DataFrame by the specified column names.
 
@@ -1176,11 +1187,11 @@ Groups the DataFrame by the specified column names.
 
 - `keys` (`List[String]`): List of column names to group by.
 
-**Returns:** `GroupBy` - A GroupBy object to perform aggregations.
+**Returns:** `GroupBy[origin_of(self)]` - A GroupBy object to perform aggregations.
 
 ---
 
-##### `def group_by(self, key: String) -> GroupBy`
+##### `def group_by(self, key: String) -> GroupBy[origin_of(self)]`
 
 Groups the DataFrame by a single column name or comma-separated column names.
 
@@ -1188,7 +1199,7 @@ Groups the DataFrame by a single column name or comma-separated column names.
 
 - `key` (`String`): Column name or comma-separated column names to group by.
 
-**Returns:** `GroupBy` - A GroupBy object to perform aggregations.
+**Returns:** `GroupBy[origin_of(self)]` - A GroupBy object to perform aggregations.
 
 ---
 
@@ -1205,7 +1216,7 @@ Directly groups and aggregates the DataFrame.
 
 ---
 
-##### `def groupby(self, keys: List[String]) -> GroupBy`
+##### `def groupby(self, keys: List[String]) -> GroupBy[origin_of(self)]`
 
 Alias for group_by.
 
@@ -1213,11 +1224,11 @@ Alias for group_by.
 
 - `keys` (`List[String]`)
 
-**Returns:** `GroupBy`
+**Returns:** `GroupBy[origin_of(self)]`
 
 ---
 
-##### `def groupby(self, key: String) -> GroupBy`
+##### `def groupby(self, key: String) -> GroupBy[origin_of(self)]`
 
 Alias for group_by.
 
@@ -1225,7 +1236,7 @@ Alias for group_by.
 
 - `key` (`String`)
 
-**Returns:** `GroupBy`
+**Returns:** `GroupBy[origin_of(self)]`
 
 ---
 
@@ -1654,41 +1665,41 @@ Returns the number of elements in the series.
 
 ---
 
-##### `def as_float64_ptr(self) -> Pointer[Float64, MutUntrackedOrigin]`
+##### `def as_float64_ptr(self) -> MutPointer[Float64, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Float64 buffer.
 
-**Returns:** `Pointer[Float64, MutUntrackedOrigin]` - Pointer to contiguous 64-bit float array.
+**Returns:** `MutPointer[Float64, MutUntrackedOrigin]` - Pointer to contiguous 64-bit float array.
 
 **Raises:** Error: If the series format is not 'g' (Float64).
 
 ---
 
-##### `def as_float32_ptr(self) -> Pointer[Float32, MutUntrackedOrigin]`
+##### `def as_float32_ptr(self) -> MutPointer[Float32, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Float32 buffer.
 
-**Returns:** `Pointer[Float32, MutUntrackedOrigin]` - Pointer to contiguous 32-bit float array.
+**Returns:** `MutPointer[Float32, MutUntrackedOrigin]` - Pointer to contiguous 32-bit float array.
 
 **Raises:** Error: If the series format is not 'f' (Float32).
 
 ---
 
-##### `def as_int64_ptr(self) -> Pointer[Int64, MutUntrackedOrigin]`
+##### `def as_int64_ptr(self) -> MutPointer[Int64, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Int64 buffer.
 
-**Returns:** `Pointer[Int64, MutUntrackedOrigin]` - Pointer to contiguous 64-bit signed integer array.
+**Returns:** `MutPointer[Int64, MutUntrackedOrigin]` - Pointer to contiguous 64-bit signed integer array.
 
 **Raises:** Error: If the series format is not 'l' (Int64).
 
 ---
 
-##### `def as_int32_ptr(self) -> Pointer[Int32, MutUntrackedOrigin]`
+##### `def as_int32_ptr(self) -> MutPointer[Int32, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Int32 buffer.
 
-**Returns:** `Pointer[Int32, MutUntrackedOrigin]` - Pointer to contiguous 32-bit signed integer array.
+**Returns:** `MutPointer[Int32, MutUntrackedOrigin]` - Pointer to contiguous 32-bit signed integer array.
 
 **Raises:** Error: If the series format is not 'i' (Int32).
 
@@ -1922,27 +1933,27 @@ Returns the temporal unit string ('d', 's', 'ms', 'us', 'ns').
 
 ---
 
-##### `def as_date32_ptr(self) -> Pointer[Int32, MutUntrackedOrigin]`
+##### `def as_date32_ptr(self) -> MutPointer[Int32, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Date32 ('tdD') Int32 buffer.
 
-**Returns:** `Pointer[Int32, MutUntrackedOrigin]`
+**Returns:** `MutPointer[Int32, MutUntrackedOrigin]`
 
 ---
 
-##### `def as_timestamp_ptr(self) -> Pointer[Int64, MutUntrackedOrigin]`
+##### `def as_timestamp_ptr(self) -> MutPointer[Int64, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Timestamp ('ts*') Int64 buffer.
 
-**Returns:** `Pointer[Int64, MutUntrackedOrigin]`
+**Returns:** `MutPointer[Int64, MutUntrackedOrigin]`
 
 ---
 
-##### `def as_duration_ptr(self) -> Pointer[Int64, MutUntrackedOrigin]`
+##### `def as_duration_ptr(self) -> MutPointer[Int64, MutUntrackedOrigin]`
 
 Returns a typed pointer to the underlying Duration ('tD*') Int64 buffer.
 
-**Returns:** `Pointer[Int64, MutUntrackedOrigin]`
+**Returns:** `MutPointer[Int64, MutUntrackedOrigin]`
 
 ---
 

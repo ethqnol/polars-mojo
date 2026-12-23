@@ -45,11 +45,14 @@ The C Data Interface uses standard, C-compatible structs (`ArrowArray` and `Arro
    When `ManagedArrowTable` is destroyed (`__deinit__`), Mojo calls the `release` callbacks on the C structs:
    ```mojo
    def __deinit__(deinit self):
-       if self.is_active:
-           _ = external_call["molars_release_array", NoneType](self.array_ptr)
-           _ = external_call["molars_release_schema", NoneType](self.schema_ptr)
-           self.array_ptr.unsafe_free()
-           self.schema_ptr.unsafe_free()
+       _ = external_call["molars_release_array", NoneType](
+           self._array_alloc.unsafe_ptr()
+       )
+       _ = external_call["molars_release_schema", NoneType](
+           self._schema_alloc.unsafe_ptr()
+       )
+       dealloc(self._array_alloc^)
+       dealloc(self._schema_alloc^)
    ```
    The release callback calls into Rust, which drops the underlying `Box<dyn Array>` and returns memory to the OS allocator.
 
@@ -82,16 +85,21 @@ The `ArrowSchema.format` string identifies the data type:
 
 ```mojo
 @fieldwise_init
-struct ArrowSchema(Copyable, ImplicitlyCopyable, Movable):
-    var format: Pointer[c_char, MutUntrackedOrigin]
-    var name: Pointer[c_char, MutUntrackedOrigin]
-    var metadata: Pointer[c_char, MutUntrackedOrigin]
+struct ArrowSchema(ImplicitlyCopyable):
+    var format: Optional[MutPointer[c_char, MutUntrackedOrigin]]
+    var name: Optional[MutPointer[c_char, MutUntrackedOrigin]]
+    var metadata: Optional[MutPointer[c_char, MutUntrackedOrigin]]
     var flags: Int64
     var n_children: Int64
-    var children: Pointer[Pointer[ArrowSchema, MutUntrackedOrigin], MutUntrackedOrigin]
-    var dictionary: Pointer[ArrowSchema, MutUntrackedOrigin]
-    var release: Pointer[NoneType, MutUntrackedOrigin]
-    var private_data: Pointer[NoneType, MutUntrackedOrigin]
+    var children: Optional[
+        MutPointer[
+            Optional[MutPointer[ArrowSchema, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
+    ]
+    var dictionary: Optional[MutPointer[ArrowSchema, MutUntrackedOrigin]]
+    var release: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
+    var private_data: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
 ```
 
 #### Helper Methods
@@ -106,17 +114,27 @@ struct ArrowSchema(Copyable, ImplicitlyCopyable, Movable):
 
 ```mojo
 @fieldwise_init
-struct ArrowArray(Copyable, ImplicitlyCopyable, Movable):
+struct ArrowArray(ImplicitlyCopyable):
     var length: Int64
     var null_count: Int64
     var offset: Int64
     var n_buffers: Int64
     var n_children: Int64
-    var buffers: Pointer[Pointer[NoneType, MutUntrackedOrigin], MutUntrackedOrigin]
-    var children: Pointer[Pointer[ArrowArray, MutUntrackedOrigin], MutUntrackedOrigin]
-    var dictionary: Pointer[ArrowArray, MutUntrackedOrigin]
-    var release: Pointer[NoneType, MutUntrackedOrigin]
-    var private_data: Pointer[NoneType, MutUntrackedOrigin]
+    var buffers: Optional[
+        MutPointer[
+            Optional[MutPointer[NoneType, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
+    ]
+    var children: Optional[
+        MutPointer[
+            Optional[MutPointer[ArrowArray, MutUntrackedOrigin]],
+            MutUntrackedOrigin,
+        ]
+    ]
+    var dictionary: Optional[MutPointer[ArrowArray, MutUntrackedOrigin]]
+    var release: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
+    var private_data: Optional[MutPointer[NoneType, MutUntrackedOrigin]]
 ```
 
 #### Helper Methods
@@ -129,16 +147,17 @@ struct ArrowArray(Copyable, ImplicitlyCopyable, Movable):
 
 ```mojo
 struct ManagedArrowTable(Movable):
-    var array_ptr: Pointer[ArrowArray, MutUntrackedOrigin]
-    var schema_ptr: Pointer[ArrowSchema, MutUntrackedOrigin]
-    var is_active: Bool
+    var _array_alloc: Allocation[ArrowArray]
+    var _schema_alloc: Allocation[ArrowSchema]
 ```
 
-RAII manager that guarantees release callbacks are executed and heap pointer allocations are safely freed when the table goes out of scope.
+RAII manager that guarantees release callbacks are executed and heap allocations are safely deallocated when the table goes out of scope.
 
 #### Methods
 
-- `def __init__(out self, array_ptr: Pointer[ArrowArray, MutUntrackedOrigin], schema_ptr: Pointer[ArrowSchema, MutUntrackedOrigin])`: Takes ownership of heap-allocated root Arrow structs.
+- `def __init__(out self, var array_alloc: Allocation[ArrowArray], var schema_alloc: Allocation[ArrowSchema])`: Takes ownership of heap-allocated root Arrow structs.
+- `def array_ptr(self) -> MutPointer[ArrowArray, MutUntrackedOrigin]`: Returns a pointer to the owned root `ArrowArray`.
+- `def schema_ptr(self) -> MutPointer[ArrowSchema, MutUntrackedOrigin]`: Returns a pointer to the owned root `ArrowSchema`.
 - `def num_rows(self) -> Int`: Retrieves row count from the root Arrow array.
 - `def num_cols(self) -> Int`: Retrieves column count (`n_children`) from the root Arrow array.
 - `def array(self) -> ArrowArray`: Returns a copy of the root `ArrowArray`.

@@ -233,9 +233,7 @@ def test_dataframe_groupby() raises:
     var df = DataFrame.read_csv("tests/sample.csv")
 
     # 1. Fluent group_by.agg with custom alias
-    var grp = df.group_by(["name"]).agg(
-        "score:sum:total_score,score:mean,count:sum"
-    )
+    var grp = df.group_by(["name"]).agg("score:sum:total_score,score:mean,count:sum")
     assert_equal(grp.height(), 5)
     assert_equal(grp.width(), 4)
     assert_equal(grp.column_names()[0], "name")
@@ -484,7 +482,10 @@ def test_null_handling() raises:
 
 def test_temporal_types() raises:
     with open("target/tmp_temporal.csv", "w") as f:
-        f.write("dt,ts,val\n2024-01-01,2024-01-01 00:00:00,10\n2024-01-03,2024-01-03 12:30:45,30\n,,20\n")
+        f.write(
+            "dt,ts,val\n2024-01-01,2024-01-01 00:00:00,10\n2024-01-03,2024-01-03"
+            " 12:30:45,30\n,,20\n"
+        )
 
     var df = DataFrame.read_csv("target/tmp_temporal.csv", try_parse_dates=True)
     var dt = df["dt"]

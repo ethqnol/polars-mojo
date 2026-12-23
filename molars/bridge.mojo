@@ -1,16 +1,15 @@
-from std.ffi import external_call, c_char, CStringSlice
-from std.memory import Pointer
-from std.memory.alloc import unsafe_alloc
+from std.ffi import CStringSpan, c_char, external_call
+from std.memory import ImmPointer, Layout, MutPointer, alloc, dealloc
 from molars.arrow_abi import ArrowArray, ArrowSchema
 
 
 struct MolarsBridge:
     @staticmethod
-    @always_inline
+    @inline(.always)
     def read_csv(
         path: String,
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: MutPointer[ArrowArray, _],
+        schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var path_copy = path + "\0"
         var ret = external_call["molars_read_csv", Int32](
@@ -20,17 +19,15 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_read_csv failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_read_csv failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def read_parquet(
         path: String,
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: MutPointer[ArrowArray, _],
+        schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var path_copy = path + "\0"
         var ret = external_call["molars_read_parquet", Int32](
@@ -40,19 +37,17 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_read_parquet failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_read_parquet failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def sql_query(
         query: String,
         table_name: String,
         file_path: String,
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: MutPointer[ArrowArray, _],
+        schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var q_copy = query + "\0"
         var t_copy = table_name + "\0"
@@ -66,16 +61,14 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_sql_query failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_sql_query failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def write_csv(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         path: String,
     ) raises -> Int32:
         var path_copy = path + "\0"
@@ -86,16 +79,14 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_write_csv failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_write_csv failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def write_parquet(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         path: String,
     ) raises -> Int32:
         var path_copy = path + "\0"
@@ -106,20 +97,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_write_parquet failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_write_parquet failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def slice_df(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         offset: Int64,
         length: Int,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var ret = external_call["molars_slice", Int32](
             array,
@@ -131,19 +120,17 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_slice failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_slice failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def select_columns(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         col_names_csv: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var cols_copy = col_names_csv + "\0"
         var ret = external_call["molars_select_columns", Int32](
@@ -155,22 +142,17 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_select_columns failed (code "
-                + String(ret)
-                + "): "
-                + err
-            )
+            raise Error(t"molars_select_columns failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def drop_columns(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         col_names_csv: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var cols_copy = col_names_csv + "\0"
         var ret = external_call["molars_drop_columns", Int32](
@@ -182,20 +164,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_drop_columns failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_drop_columns failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def rename_column(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         old_name: String,
         new_name: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var old_copy = old_name + "\0"
         var new_copy = new_name + "\0"
@@ -209,20 +189,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_rename_column failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_rename_column failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def groupby_agg(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         keys_csv: String,
         aggs_csv: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var keys_copy = keys_csv + "\0"
         var aggs_copy = aggs_csv + "\0"
@@ -236,18 +214,16 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_groupby_agg failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_groupby_agg failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def read_csv_ex(
         path: String,
         try_parse_dates: Bool,
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: MutPointer[ArrowArray, _],
+        schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var path_copy = path + "\0"
         var parse_dates = Int32(1) if try_parse_dates else Int32(0)
@@ -259,20 +235,20 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_read_csv_ex failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_read_csv_ex failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
-    def filter_df(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
-        mask_ptr: Pointer[UInt8, MutUntrackedOrigin],
+    @inline(.always)
+    def filter_df[
+        mask_origin: ImmOrigin = ImmStaticOrigin
+    ](
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
+        mask_ptr: Optional[ImmPointer[UInt8, mask_origin]],
         mask_len: Int,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var ret = external_call["molars_filter", Int32](
             array,
@@ -284,21 +260,19 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_filter failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_filter failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def sort_df(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         by_csv: String,
         descending_csv: String,
         nulls_last: Bool,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var by_copy = by_csv + "\0"
         var desc_copy = descending_csv + "\0"
@@ -314,23 +288,21 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_sort failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_sort failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def join_df(
-        left_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        left_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
-        right_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        right_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        left_array: ImmPointer[ArrowArray, _],
+        left_schema: ImmPointer[ArrowSchema, _],
+        right_array: ImmPointer[ArrowArray, _],
+        right_schema: ImmPointer[ArrowSchema, _],
         left_on_csv: String,
         right_on_csv: String,
         how: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var lon_copy = left_on_csv + "\0"
         var ron_copy = right_on_csv + "\0"
@@ -348,19 +320,17 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_join failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_join failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def drop_nulls(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         subset_csv: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var sub_copy = subset_csv + "\0"
         var ret = external_call["molars_drop_nulls", Int32](
@@ -372,20 +342,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_drop_nulls failed (code " + String(ret) + "): " + err
-            )
+            raise Error(t"molars_drop_nulls failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def fill_null_float64(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         col_name: String,
         value: Float64,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var col_copy = col_name + "\0"
         var ret = external_call["molars_fill_null_float64", Int32](
@@ -398,23 +366,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_fill_null_float64 failed (code "
-                + String(ret)
-                + "): "
-                + err
-            )
+            raise Error(t"molars_fill_null_float64 failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def fill_null_int64(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         col_name: String,
         value: Int64,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var col_copy = col_name + "\0"
         var ret = external_call["molars_fill_null_int64", Int32](
@@ -427,23 +390,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_fill_null_int64 failed (code "
-                + String(ret)
-                + "): "
-                + err
-            )
+            raise Error(t"molars_fill_null_int64 failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def fill_null_str(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         col_name: String,
         value: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var col_copy = col_name + "\0"
         var val_copy = value + "\0"
@@ -457,23 +415,18 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_fill_null_str failed (code "
-                + String(ret)
-                + "): "
-                + err
-            )
+            raise Error(t"molars_fill_null_str failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
+    @inline(.always)
     def fill_null_strategy(
-        array: Pointer[ArrowArray, MutUntrackedOrigin],
-        schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        array: ImmPointer[ArrowArray, _],
+        schema: ImmPointer[ArrowSchema, _],
         col_name: String,
         strategy: String,
-        out_array: Pointer[ArrowArray, MutUntrackedOrigin],
-        out_schema: Pointer[ArrowSchema, MutUntrackedOrigin],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
     ) raises -> Int32:
         var col_copy = col_name + "\0"
         var strat_copy = strategy + "\0"
@@ -487,31 +440,26 @@ struct MolarsBridge:
         )
         if ret != 0:
             var err = MolarsBridge.get_last_error()
-            raise Error(
-                "molars_fill_null_strategy failed (code "
-                + String(ret)
-                + "): "
-                + err
-            )
+            raise Error(t"molars_fill_null_strategy failed (code {ret}): {err}")
         return ret
 
     @staticmethod
-    @always_inline
-    def release_array(array: Pointer[ArrowArray, MutUntrackedOrigin]):
+    @inline(.always)
+    def release_array(array: MutPointer[ArrowArray, _]):
         _ = external_call["molars_release_array", NoneType](array)
 
     @staticmethod
-    @always_inline
-    def release_schema(schema: Pointer[ArrowSchema, MutUntrackedOrigin]):
+    @inline(.always)
+    def release_schema(schema: MutPointer[ArrowSchema, _]):
         _ = external_call["molars_release_schema", NoneType](schema)
 
     @staticmethod
     def get_last_error() -> String:
-        var buf = unsafe_alloc[c_char](1024)
+        var buf_alloc = alloc(Layout[c_char](length=1024))
+        var buf = buf_alloc.unsafe_ptr()
         var n = external_call["molars_get_last_error", Int32](buf, 1024)
+        var res = String("Unknown error")
         if n > 0:
-            var res = String(CStringSlice(unsafe_from_ptr=buf))
-            buf.unsafe_free()
-            return res
-        buf.unsafe_free()
-        return "Unknown error"
+            res = String(CStringSpan(unsafe_from_ptr=buf))
+        dealloc(buf_alloc^)
+        return res
