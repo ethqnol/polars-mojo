@@ -1417,6 +1417,407 @@ pub unsafe extern "C" fn molars_fill_null_strategy(
     export_df_to_arrow_c(&mut out_df, out_array, out_schema)
 }
 
+unsafe fn attach_series_and_export(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    series: Series,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    if out_array.is_null() || out_schema.is_null() {
+        set_last_error("Null output pointer argument");
+        return -1;
+    }
+
+    let mut out_df = if array.is_null() && schema.is_null() {
+        match DataFrame::new(vec![series.into()]) {
+            Ok(d) => d,
+            Err(e) => {
+                set_last_error(&format!("Failed to create DataFrame: {}", e));
+                return -4;
+            }
+        }
+    } else if array.is_null() || schema.is_null() {
+        set_last_error("Both array and schema pointers must be null or both non-null");
+        return -1;
+    } else {
+        let mut df = match import_df_non_owning(array, schema) {
+            Ok(d) => d,
+            Err(e) => {
+                set_last_error(&e);
+                return -3;
+            }
+        };
+        if let Err(e) = df.with_column(series) {
+            set_last_error(&format!("Failed to add/replace column: {}", e));
+            return -4;
+        }
+        df
+    };
+
+    export_df_to_arrow_c(&mut out_df, out_array, out_schema)
+}
+
+unsafe fn build_primitive_series<T>(
+    name: &str,
+    data: *const T,
+    len: usize,
+    valid: *const u8,
+) -> Result<Series, String>
+where
+    T: Copy + 'static,
+    Series: for<'a> NamedFrom<&'a [T], [T]> + NamedFrom<Vec<Option<T>>, [Option<T>]>,
+{
+    if len == 0 {
+        let empty: &[T] = &[];
+        return Ok(Series::new(name.into(), empty));
+    }
+    if data.is_null() {
+        return Err(format!("Null data pointer passed for column '{}' with non-zero length", name));
+    }
+    if valid.is_null() {
+        Ok(Series::new(name.into(), std::slice::from_raw_parts(data, len)))
+    } else {
+        let mut vals = Vec::with_capacity(len);
+        for i in 0..len {
+            if *valid.add(i) != 0 {
+                vals.push(Some(*data.add(i)));
+            } else {
+                vals.push(None);
+            }
+        }
+        Ok(Series::new(name.into(), vals))
+    }
+}
+
+unsafe fn molars_with_column_primitive<T>(
+    fn_name: &str,
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    data: *const T,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32
+where
+    T: Copy + 'static,
+    Series: for<'a> NamedFrom<&'a [T], [T]> + NamedFrom<Vec<Option<T>>, [Option<T>]>,
+{
+    if col_name.is_null() || out_array.is_null() || out_schema.is_null() {
+        set_last_error(&format!("Null pointer argument passed to {}", fn_name));
+        return -1;
+    }
+    let name = match CStr::from_ptr(col_name).to_str() {
+        Ok(s) => s,
+        Err(e) => {
+            set_last_error(&format!("Invalid UTF-8 in column name: {}", e));
+            return -2;
+        }
+    };
+    let series = match build_primitive_series(name, data, len, valid) {
+        Ok(s) => s,
+        Err(e) => {
+            set_last_error(&e);
+            return -1;
+        }
+    };
+    attach_series_and_export(array, schema, series, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_with_column_f64(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    data: *const f64,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    molars_with_column_primitive("molars_with_column_f64", array, schema, col_name, data, len, valid, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_with_column_f32(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    data: *const f32,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    molars_with_column_primitive("molars_with_column_f32", array, schema, col_name, data, len, valid, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_with_column_i64(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    data: *const i64,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    molars_with_column_primitive("molars_with_column_i64", array, schema, col_name, data, len, valid, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_with_column_i32(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    data: *const i32,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    molars_with_column_primitive("molars_with_column_i32", array, schema, col_name, data, len, valid, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_with_column_bool(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    data: *const u8,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    if col_name.is_null() || out_array.is_null() || out_schema.is_null() {
+        set_last_error("Null pointer argument passed to molars_with_column_bool");
+        return -1;
+    }
+    let name = match CStr::from_ptr(col_name).to_str() {
+        Ok(s) => s,
+        Err(e) => {
+            set_last_error(&format!("Invalid UTF-8 in column name: {}", e));
+            return -2;
+        }
+    };
+    let series = if len == 0 {
+        let empty: &[bool] = &[];
+        Series::new(name.into(), empty)
+    } else {
+        if data.is_null() {
+            set_last_error("Null data pointer passed to molars_with_column_bool with non-zero length");
+            return -1;
+        }
+        if valid.is_null() {
+            let vals: Vec<bool> = std::slice::from_raw_parts(data, len)
+                .iter()
+                .map(|&b| b != 0)
+                .collect();
+            Series::new(name.into(), vals)
+        } else {
+            let mut vals = Vec::with_capacity(len);
+            for i in 0..len {
+                if *valid.add(i) != 0 {
+                    vals.push(Some(*data.add(i) != 0));
+                } else {
+                    vals.push(None);
+                }
+            }
+            Series::new(name.into(), vals)
+        }
+    };
+    attach_series_and_export(array, schema, series, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_with_column_str(
+    array: *const ffi::ArrowArray,
+    schema: *const ffi::ArrowSchema,
+    col_name: *const c_char,
+    bytes: *const u8,
+    bytes_len: usize,
+    offsets: *const i64,
+    len: usize,
+    valid: *const u8,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    if col_name.is_null() || out_array.is_null() || out_schema.is_null() {
+        set_last_error("Null pointer argument passed to molars_with_column_str");
+        return -1;
+    }
+    let name = match CStr::from_ptr(col_name).to_str() {
+        Ok(s) => s,
+        Err(e) => {
+            set_last_error(&format!("Invalid UTF-8 in column name: {}", e));
+            return -2;
+        }
+    };
+    let series = if len == 0 {
+        let empty: &[&str] = &[];
+        Series::new(name.into(), empty)
+    } else {
+        if offsets.is_null() {
+            set_last_error("Null offsets pointer passed to molars_with_column_str with non-zero length");
+            return -1;
+        }
+        if bytes_len > 0 && bytes.is_null() {
+            set_last_error("Null bytes pointer passed to molars_with_column_str with non-zero bytes_len");
+            return -1;
+        }
+        let off_slice = std::slice::from_raw_parts(offsets, len + 1);
+        let byte_slice: &[u8] = if bytes_len == 0 {
+            &[]
+        } else {
+            std::slice::from_raw_parts(bytes, bytes_len)
+        };
+        if valid.is_null() {
+            let mut vals: Vec<&str> = Vec::with_capacity(len);
+            for i in 0..len {
+                let start_i = off_slice[i];
+                let end_i = off_slice[i + 1];
+                if start_i < 0 || end_i < start_i || (end_i as usize) > bytes_len {
+                    set_last_error(&format!(
+                        "Invalid string offset range [{}, {}] for bytes_len {} in column '{}'",
+                        start_i, end_i, bytes_len, name
+                    ));
+                    return -2;
+                }
+                match std::str::from_utf8(&byte_slice[start_i as usize..end_i as usize]) {
+                    Ok(s) => vals.push(s),
+                    Err(e) => {
+                        set_last_error(&format!("Invalid UTF-8 in string column '{}': {}", name, e));
+                        return -2;
+                    }
+                }
+            }
+            Series::new(name.into(), vals)
+        } else {
+            let mut vals: Vec<Option<&str>> = Vec::with_capacity(len);
+            for i in 0..len {
+                if *valid.add(i) == 0 {
+                    vals.push(None);
+                    continue;
+                }
+                let start_i = off_slice[i];
+                let end_i = off_slice[i + 1];
+                if start_i < 0 || end_i < start_i || (end_i as usize) > bytes_len {
+                    set_last_error(&format!(
+                        "Invalid string offset range [{}, {}] for bytes_len {} in column '{}'",
+                        start_i, end_i, bytes_len, name
+                    ));
+                    return -2;
+                }
+                match std::str::from_utf8(&byte_slice[start_i as usize..end_i as usize]) {
+                    Ok(s) => vals.push(Some(s)),
+                    Err(e) => {
+                        set_last_error(&format!("Invalid UTF-8 in string column '{}': {}", name, e));
+                        return -2;
+                    }
+                }
+            }
+            Series::new(name.into(), vals)
+        }
+    };
+    attach_series_and_export(array, schema, series, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_vstack(
+    left_array: *const ffi::ArrowArray,
+    left_schema: *const ffi::ArrowSchema,
+    right_array: *const ffi::ArrowArray,
+    right_schema: *const ffi::ArrowSchema,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    if left_array.is_null()
+        || left_schema.is_null()
+        || right_array.is_null()
+        || right_schema.is_null()
+        || out_array.is_null()
+        || out_schema.is_null()
+    {
+        set_last_error("Null pointer argument passed to molars_vstack");
+        return -1;
+    }
+
+    let left_df = match import_df_non_owning(left_array, left_schema) {
+        Ok(d) => d,
+        Err(e) => {
+            set_last_error(&e);
+            return -2;
+        }
+    };
+    let right_df = match import_df_non_owning(right_array, right_schema) {
+        Ok(d) => d,
+        Err(e) => {
+            set_last_error(&e);
+            return -2;
+        }
+    };
+
+    let mut stacked = match left_df.vstack(&right_df) {
+        Ok(d) => d,
+        Err(e) => {
+            set_last_error(&format!("Failed to vstack DataFrames: {}", e));
+            return -3;
+        }
+    };
+
+    export_df_to_arrow_c(&mut stacked, out_array, out_schema)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn molars_hstack(
+    left_array: *const ffi::ArrowArray,
+    left_schema: *const ffi::ArrowSchema,
+    right_array: *const ffi::ArrowArray,
+    right_schema: *const ffi::ArrowSchema,
+    out_array: *mut ffi::ArrowArray,
+    out_schema: *mut ffi::ArrowSchema,
+) -> i32 {
+    if left_array.is_null()
+        || left_schema.is_null()
+        || right_array.is_null()
+        || right_schema.is_null()
+        || out_array.is_null()
+        || out_schema.is_null()
+    {
+        set_last_error("Null pointer argument passed to molars_hstack");
+        return -1;
+    }
+
+    let left_df = match import_df_non_owning(left_array, left_schema) {
+        Ok(d) => d,
+        Err(e) => {
+            set_last_error(&e);
+            return -2;
+        }
+    };
+    let right_df = match import_df_non_owning(right_array, right_schema) {
+        Ok(d) => d,
+        Err(e) => {
+            set_last_error(&e);
+            return -2;
+        }
+    };
+
+    let mut stacked = match left_df.hstack(right_df.get_columns()) {
+        Ok(d) => d,
+        Err(e) => {
+            set_last_error(&format!("Failed to hstack DataFrames: {}", e));
+            return -3;
+        }
+    };
+
+    export_df_to_arrow_c(&mut stacked, out_array, out_schema)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn molars_release_array(array: *mut ffi::ArrowArray) {
     if !array.is_null() {
