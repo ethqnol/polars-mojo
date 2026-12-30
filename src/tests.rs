@@ -578,4 +578,223 @@ mod tests {
             molars_release_schema(&mut sch);
         }
     }
+
+    #[test]
+    fn test_with_column_and_stacking() {
+        unsafe fn release_pair(arr: &mut ffi::ArrowArray, sch: &mut ffi::ArrowSchema) {
+            molars_release_array(arr);
+            molars_release_schema(sch);
+        }
+
+        // 1. Start from null (array=null, schema=null) with i64 column
+        let c_id = CString::new("id").unwrap();
+        let ids: Vec<i64> = vec![1, 2, 3];
+        let mut a1 = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut s1 = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe {
+                molars_with_column_i64(
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    c_id.as_ptr(),
+                    ids.as_ptr(),
+                    ids.len(),
+                    std::ptr::null(),
+                    a1.as_mut_ptr(),
+                    s1.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let mut a1 = unsafe { a1.assume_init() };
+        let mut s1 = unsafe { s1.assume_init() };
+
+        // 2. Append nullable f64 column
+        let c_score = CString::new("score").unwrap();
+        let scores: Vec<f64> = vec![10.5, 0.0, 30.5];
+        let score_valid: Vec<u8> = vec![1, 0, 1];
+        let mut a2 = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut s2 = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe {
+                molars_with_column_f64(
+                    &a1,
+                    &s1,
+                    c_score.as_ptr(),
+                    scores.as_ptr(),
+                    scores.len(),
+                    score_valid.as_ptr(),
+                    a2.as_mut_ptr(),
+                    s2.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let mut a2 = unsafe { a2.assume_init() };
+        let mut s2 = unsafe { s2.assume_init() };
+
+        // 3. Append nullable string column
+        let c_name = CString::new("name").unwrap();
+        let raw_bytes = b"AliceCharlie";
+        let offsets: Vec<i64> = vec![0, 5, 5, 12];
+        let name_valid: Vec<u8> = vec![1, 0, 1];
+        let mut a3 = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut s3 = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe {
+                molars_with_column_str(
+                    &a2,
+                    &s2,
+                    c_name.as_ptr(),
+                    raw_bytes.as_ptr(),
+                    raw_bytes.len(),
+                    offsets.as_ptr(),
+                    3,
+                    name_valid.as_ptr(),
+                    a3.as_mut_ptr(),
+                    s3.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let mut a3 = unsafe { a3.assume_init() };
+        let mut s3 = unsafe { s3.assume_init() };
+
+        // 4. Append bool column with null
+        let c_flag = CString::new("flag").unwrap();
+        let flags: Vec<u8> = vec![1, 0, 1];
+        let flag_valid: Vec<u8> = vec![1, 1, 0];
+        let mut a4 = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut s4 = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe {
+                molars_with_column_bool(
+                    &a3,
+                    &s3,
+                    c_flag.as_ptr(),
+                    flags.as_ptr(),
+                    flags.len(),
+                    flag_valid.as_ptr(),
+                    a4.as_mut_ptr(),
+                    s4.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let mut a4 = unsafe { a4.assume_init() };
+        let mut s4 = unsafe { s4.assume_init() };
+
+        let df = unsafe { import_df_non_owning(&a4, &s4) }.unwrap();
+        assert_eq!(df.height(), 3);
+        assert_eq!(df.width(), 4);
+        assert_eq!(df.column("score").unwrap().null_count(), 1);
+        assert_eq!(df.column("name").unwrap().null_count(), 1);
+        assert_eq!(df.column("flag").unwrap().null_count(), 1);
+        assert_eq!(df.column("name").unwrap().str().unwrap().get(0), Some("Alice"));
+        assert_eq!(df.column("name").unwrap().str().unwrap().get(1), None);
+        assert_eq!(df.column("name").unwrap().str().unwrap().get(2), Some("Charlie"));
+
+        // 5. Replace existing column
+        let scores_new: Vec<f64> = vec![1.0, 2.0, 3.0];
+        let mut a5 = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut s5 = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe {
+                molars_with_column_f64(
+                    &a4,
+                    &s4,
+                    c_score.as_ptr(),
+                    scores_new.as_ptr(),
+                    scores_new.len(),
+                    std::ptr::null(),
+                    a5.as_mut_ptr(),
+                    s5.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let mut a5 = unsafe { a5.assume_init() };
+        let mut s5 = unsafe { s5.assume_init() };
+        let df_rep = unsafe { import_df_non_owning(&a5, &s5) }.unwrap();
+        assert_eq!(df_rep.width(), 4);
+        assert_eq!(df_rep.column("score").unwrap().null_count(), 0);
+
+        // 6. Height mismatch error
+        let bad_vals: Vec<f32> = vec![1.0, 2.0];
+        let mut a_err = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut s_err = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_ne!(
+            unsafe {
+                molars_with_column_f32(
+                    &a4,
+                    &s4,
+                    CString::new("bad").unwrap().as_ptr(),
+                    bad_vals.as_ptr(),
+                    bad_vals.len(),
+                    std::ptr::null(),
+                    a_err.as_mut_ptr(),
+                    s_err.as_mut_ptr(),
+                )
+            },
+            0
+        );
+
+        // 7. vstack
+        let mut av = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut sv = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe { molars_vstack(&a4, &s4, &a5, &s5, av.as_mut_ptr(), sv.as_mut_ptr()) },
+            0
+        );
+        let mut av = unsafe { av.assume_init() };
+        let mut sv = unsafe { sv.assume_init() };
+        let df_v = unsafe { import_df_non_owning(&av, &sv) }.unwrap();
+        assert_eq!(df_v.height(), 6);
+        assert_eq!(df_v.width(), 4);
+
+        // 8. hstack
+        let c_extra = CString::new("extra").unwrap();
+        let extra: Vec<i32> = vec![10, 20, 30];
+        let mut ae = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut se = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe {
+                molars_with_column_i32(
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    c_extra.as_ptr(),
+                    extra.as_ptr(),
+                    extra.len(),
+                    std::ptr::null(),
+                    ae.as_mut_ptr(),
+                    se.as_mut_ptr(),
+                )
+            },
+            0
+        );
+        let mut ae = unsafe { ae.assume_init() };
+        let mut se = unsafe { se.assume_init() };
+        let mut ah = std::mem::MaybeUninit::<ffi::ArrowArray>::uninit();
+        let mut sh = std::mem::MaybeUninit::<ffi::ArrowSchema>::uninit();
+        assert_eq!(
+            unsafe { molars_hstack(&a4, &s4, &ae, &se, ah.as_mut_ptr(), sh.as_mut_ptr()) },
+            0
+        );
+        let mut ah = unsafe { ah.assume_init() };
+        let mut sh = unsafe { sh.assume_init() };
+        let df_h = unsafe { import_df_non_owning(&ah, &sh) }.unwrap();
+        assert_eq!(df_h.height(), 3);
+        assert_eq!(df_h.width(), 5);
+
+        unsafe {
+            release_pair(&mut ah, &mut sh);
+            release_pair(&mut ae, &mut se);
+            release_pair(&mut av, &mut sv);
+            release_pair(&mut a5, &mut s5);
+            release_pair(&mut a4, &mut s4);
+            release_pair(&mut a3, &mut s3);
+            release_pair(&mut a2, &mut s2);
+            release_pair(&mut a1, &mut s1);
+        }
+    }
 }

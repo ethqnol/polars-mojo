@@ -445,6 +445,255 @@ struct MolarsBridge:
 
     @staticmethod
     @inline(.always)
+    def with_column_f64[
+        arr_origin: ImmOrigin = ImmStaticOrigin,
+        sch_origin: ImmOrigin = ImmStaticOrigin,
+        data_origin: ImmOrigin = ImmStaticOrigin,
+        valid_origin: ImmOrigin = ImmStaticOrigin,
+    ](
+        array: Optional[ImmPointer[ArrowArray, arr_origin]],
+        schema: Optional[ImmPointer[ArrowSchema, sch_origin]],
+        col_name: String,
+        data_ptr: Optional[ImmPointer[Float64, data_origin]],
+        length: Int,
+        valid_ptr: Optional[ImmPointer[UInt8, valid_origin]],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var name_copy = col_name + "\0"
+        var ret = external_call["molars_with_column_f64", Int32](
+            array,
+            schema,
+            name_copy.unsafe_ptr(),
+            data_ptr,
+            length,
+            valid_ptr,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_with_column_f64 failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def with_column_f32[
+        arr_origin: ImmOrigin = ImmStaticOrigin,
+        sch_origin: ImmOrigin = ImmStaticOrigin,
+        data_origin: ImmOrigin = ImmStaticOrigin,
+        valid_origin: ImmOrigin = ImmStaticOrigin,
+    ](
+        array: Optional[ImmPointer[ArrowArray, arr_origin]],
+        schema: Optional[ImmPointer[ArrowSchema, sch_origin]],
+        col_name: String,
+        data_ptr: Optional[ImmPointer[Float32, data_origin]],
+        length: Int,
+        valid_ptr: Optional[ImmPointer[UInt8, valid_origin]],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var name_copy = col_name + "\0"
+        var ret = external_call["molars_with_column_f32", Int32](
+            array,
+            schema,
+            name_copy.unsafe_ptr(),
+            data_ptr,
+            length,
+            valid_ptr,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_with_column_f32 failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def with_column_i64[
+        arr_origin: ImmOrigin = ImmStaticOrigin,
+        sch_origin: ImmOrigin = ImmStaticOrigin,
+        data_origin: ImmOrigin = ImmStaticOrigin,
+        valid_origin: ImmOrigin = ImmStaticOrigin,
+    ](
+        array: Optional[ImmPointer[ArrowArray, arr_origin]],
+        schema: Optional[ImmPointer[ArrowSchema, sch_origin]],
+        col_name: String,
+        data_ptr: Optional[ImmPointer[Int64, data_origin]],
+        length: Int,
+        valid_ptr: Optional[ImmPointer[UInt8, valid_origin]],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var name_copy = col_name + "\0"
+        var ret = external_call["molars_with_column_i64", Int32](
+            array,
+            schema,
+            name_copy.unsafe_ptr(),
+            data_ptr,
+            length,
+            valid_ptr,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_with_column_i64 failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def with_column_i32[
+        arr_origin: ImmOrigin = ImmStaticOrigin,
+        sch_origin: ImmOrigin = ImmStaticOrigin,
+        data_origin: ImmOrigin = ImmStaticOrigin,
+        valid_origin: ImmOrigin = ImmStaticOrigin,
+    ](
+        array: Optional[ImmPointer[ArrowArray, arr_origin]],
+        schema: Optional[ImmPointer[ArrowSchema, sch_origin]],
+        col_name: String,
+        data_ptr: Optional[ImmPointer[Int32, data_origin]],
+        length: Int,
+        valid_ptr: Optional[ImmPointer[UInt8, valid_origin]],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var name_copy = col_name + "\0"
+        var ret = external_call["molars_with_column_i32", Int32](
+            array,
+            schema,
+            name_copy.unsafe_ptr(),
+            data_ptr,
+            length,
+            valid_ptr,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_with_column_i32 failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def with_column_bool[
+        arr_origin: ImmOrigin = ImmStaticOrigin,
+        sch_origin: ImmOrigin = ImmStaticOrigin,
+        data_origin: ImmOrigin = ImmStaticOrigin,
+        valid_origin: ImmOrigin = ImmStaticOrigin,
+    ](
+        array: Optional[ImmPointer[ArrowArray, arr_origin]],
+        schema: Optional[ImmPointer[ArrowSchema, sch_origin]],
+        col_name: String,
+        data_ptr: Optional[ImmPointer[UInt8, data_origin]],
+        length: Int,
+        valid_ptr: Optional[ImmPointer[UInt8, valid_origin]],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var name_copy = col_name + "\0"
+        var ret = external_call["molars_with_column_bool", Int32](
+            array,
+            schema,
+            name_copy.unsafe_ptr(),
+            data_ptr,
+            length,
+            valid_ptr,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_with_column_bool failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def with_column_str[
+        arr_origin: ImmOrigin = ImmStaticOrigin,
+        sch_origin: ImmOrigin = ImmStaticOrigin,
+        bytes_origin: ImmOrigin = ImmStaticOrigin,
+        offsets_origin: ImmOrigin = ImmStaticOrigin,
+        valid_origin: ImmOrigin = ImmStaticOrigin,
+    ](
+        array: Optional[ImmPointer[ArrowArray, arr_origin]],
+        schema: Optional[ImmPointer[ArrowSchema, sch_origin]],
+        col_name: String,
+        bytes_ptr: Optional[ImmPointer[UInt8, bytes_origin]],
+        bytes_len: Int,
+        offsets_ptr: Optional[ImmPointer[Int64, offsets_origin]],
+        length: Int,
+        valid_ptr: Optional[ImmPointer[UInt8, valid_origin]],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var name_copy = col_name + "\0"
+        var ret = external_call["molars_with_column_str", Int32](
+            array,
+            schema,
+            name_copy.unsafe_ptr(),
+            bytes_ptr,
+            bytes_len,
+            offsets_ptr,
+            length,
+            valid_ptr,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_with_column_str failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def vstack_df(
+        left_array: ImmPointer[ArrowArray, _],
+        left_schema: ImmPointer[ArrowSchema, _],
+        right_array: ImmPointer[ArrowArray, _],
+        right_schema: ImmPointer[ArrowSchema, _],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var ret = external_call["molars_vstack", Int32](
+            left_array,
+            left_schema,
+            right_array,
+            right_schema,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_vstack failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
+    def hstack_df(
+        left_array: ImmPointer[ArrowArray, _],
+        left_schema: ImmPointer[ArrowSchema, _],
+        right_array: ImmPointer[ArrowArray, _],
+        right_schema: ImmPointer[ArrowSchema, _],
+        out_array: MutPointer[ArrowArray, _],
+        out_schema: MutPointer[ArrowSchema, _],
+    ) raises -> Int32:
+        var ret = external_call["molars_hstack", Int32](
+            left_array,
+            left_schema,
+            right_array,
+            right_schema,
+            out_array,
+            out_schema,
+        )
+        if ret != 0:
+            var err = MolarsBridge.get_last_error()
+            raise Error(t"molars_hstack failed (code {ret}): {err}")
+        return ret
+
+    @staticmethod
+    @inline(.always)
     def release_array(array: MutPointer[ArrowArray, _]):
         _ = external_call["molars_release_array", NoneType](array)
 

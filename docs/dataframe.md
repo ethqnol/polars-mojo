@@ -201,6 +201,50 @@ df.write_parquet("output.parquet")
 
 ---
 
+## In-Memory Construction & Stacking
+
+### `DataFrameBuilder`
+
+Construct a `DataFrame` directly in memory from Mojo columns without writing temporary files to disk:
+
+```mojo
+from molars import DataFrameBuilder
+
+var builder = DataFrameBuilder()
+var ids: List[Int64] = [1, 2, 3]
+var names: List[String] = ["Alice", "Bob", "Charlie"]
+var scores: List[Float64] = [95.5, 82.0, 78.5]
+var active: List[Bool] = [True, False, True]
+
+builder.add_column("id", ids)
+builder.add_column("name", names)
+builder.add_column("score", scores)
+builder.add_column("active", active)
+var df = builder^.build()
+```
+
+Supported column types for `add_column` and `with_column`: `List[Float64]`, `List[Float32]`, `List[Int64]`, `List[Int32]`, `List[Bool]`, `BooleanSeries`, and `List[String]`. Each overload also accepts an optional third `valid: List[Bool]` validity mask (`True` = valid, `False` = null).
+
+### `with_column`
+
+Adds a new column or replaces an existing column of the same name, returning a new `DataFrame`:
+
+```mojo
+var df2 = df.with_column("adjusted_score", df["score"] * 1.05)
+var df3 = df2.with_column("is_high", df["score"] > 85.0)
+```
+
+### `vstack` and `hstack`
+
+```mojo
+def vstack(self, other: DataFrame) raises -> DataFrame
+def hstack(self, other: DataFrame) raises -> DataFrame
+```
+
+Stacks two DataFrames vertically (matching schemas) or horizontally (matching heights).
+
+---
+
 ## Table Slicing & Projection
 
 ### `head` and `tail`

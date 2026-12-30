@@ -92,6 +92,310 @@ def _timestamp_to_iso(ts: Int64, unit: String) -> String:
     return base
 
 
+def _bools_to_u8(items: List[Bool]) -> List[UInt8]:
+    var out = List[UInt8](capacity=len(items))
+    for v in items:
+        out.append(UInt8(1) if v else UInt8(0))
+    return out^
+
+
+def _pack_strings(items: List[String]) -> Tuple[List[UInt8], List[Int64]]:
+    var total_bytes = 0
+    for s in items:
+        total_bytes += s.byte_length()
+    var raw_bytes = List[UInt8](capacity=total_bytes)
+    var offsets = List[Int64](capacity=len(items) + 1)
+    offsets.append(Int64(0))
+    for s in items:
+        for b in s.as_bytes():
+            raw_bytes.append(b)
+        offsets.append(Int64(len(raw_bytes)))
+    return (raw_bytes^, offsets^)
+
+
+def _build_with_column_f64[
+    arr_origin: ImmOrigin = ImmStaticOrigin,
+    sch_origin: ImmOrigin = ImmStaticOrigin,
+](
+    array_ptr: Optional[ImmPointer[ArrowArray, arr_origin]],
+    schema_ptr: Optional[ImmPointer[ArrowSchema, sch_origin]],
+    name: String,
+    values: List[Float64],
+    valid: Optional[List[Bool]] = None,
+) raises -> DataFrame:
+    var n = len(values)
+    var data_ptr = Optional(values.unsafe_ptr().as_imm())
+    if n == 0:
+        data_ptr = None
+    var valid_buf = List[UInt8]()
+    if case .some(ref mask) = valid:
+        if len(mask) != n:
+            raise Error(
+                t"Validity mask length {len(mask)} does not match column length {n}"
+            )
+        valid_buf = _bools_to_u8(mask)
+    var valid_ptr = Optional(valid_buf.unsafe_ptr().as_imm())
+    if valid is None or n == 0:
+        valid_ptr = None
+    var array_alloc = alloc(Layout[ArrowArray](length=1))
+    var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+    try:
+        _ = MolarsBridge.with_column_f64(
+            array_ptr,
+            schema_ptr,
+            name,
+            data_ptr,
+            n,
+            valid_ptr,
+            array_alloc.unsafe_ptr(),
+            schema_alloc.unsafe_ptr(),
+        )
+    except e:
+        dealloc(array_alloc^)
+        dealloc(schema_alloc^)
+        raise e^
+    _ = valid_buf
+    return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+
+def _build_with_column_f32[
+    arr_origin: ImmOrigin = ImmStaticOrigin,
+    sch_origin: ImmOrigin = ImmStaticOrigin,
+](
+    array_ptr: Optional[ImmPointer[ArrowArray, arr_origin]],
+    schema_ptr: Optional[ImmPointer[ArrowSchema, sch_origin]],
+    name: String,
+    values: List[Float32],
+    valid: Optional[List[Bool]] = None,
+) raises -> DataFrame:
+    var n = len(values)
+    var data_ptr = Optional(values.unsafe_ptr().as_imm())
+    if n == 0:
+        data_ptr = None
+    var valid_buf = List[UInt8]()
+    if case .some(ref mask) = valid:
+        if len(mask) != n:
+            raise Error(
+                t"Validity mask length {len(mask)} does not match column length {n}"
+            )
+        valid_buf = _bools_to_u8(mask)
+    var valid_ptr = Optional(valid_buf.unsafe_ptr().as_imm())
+    if valid is None or n == 0:
+        valid_ptr = None
+    var array_alloc = alloc(Layout[ArrowArray](length=1))
+    var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+    try:
+        _ = MolarsBridge.with_column_f32(
+            array_ptr,
+            schema_ptr,
+            name,
+            data_ptr,
+            n,
+            valid_ptr,
+            array_alloc.unsafe_ptr(),
+            schema_alloc.unsafe_ptr(),
+        )
+    except e:
+        dealloc(array_alloc^)
+        dealloc(schema_alloc^)
+        raise e^
+    _ = valid_buf
+    return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+
+def _build_with_column_i64[
+    arr_origin: ImmOrigin = ImmStaticOrigin,
+    sch_origin: ImmOrigin = ImmStaticOrigin,
+](
+    array_ptr: Optional[ImmPointer[ArrowArray, arr_origin]],
+    schema_ptr: Optional[ImmPointer[ArrowSchema, sch_origin]],
+    name: String,
+    values: List[Int64],
+    valid: Optional[List[Bool]] = None,
+) raises -> DataFrame:
+    var n = len(values)
+    var data_ptr = Optional(values.unsafe_ptr().as_imm())
+    if n == 0:
+        data_ptr = None
+    var valid_buf = List[UInt8]()
+    if case .some(ref mask) = valid:
+        if len(mask) != n:
+            raise Error(
+                t"Validity mask length {len(mask)} does not match column length {n}"
+            )
+        valid_buf = _bools_to_u8(mask)
+    var valid_ptr = Optional(valid_buf.unsafe_ptr().as_imm())
+    if valid is None or n == 0:
+        valid_ptr = None
+    var array_alloc = alloc(Layout[ArrowArray](length=1))
+    var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+    try:
+        _ = MolarsBridge.with_column_i64(
+            array_ptr,
+            schema_ptr,
+            name,
+            data_ptr,
+            n,
+            valid_ptr,
+            array_alloc.unsafe_ptr(),
+            schema_alloc.unsafe_ptr(),
+        )
+    except e:
+        dealloc(array_alloc^)
+        dealloc(schema_alloc^)
+        raise e^
+    _ = valid_buf
+    return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+
+def _build_with_column_i32[
+    arr_origin: ImmOrigin = ImmStaticOrigin,
+    sch_origin: ImmOrigin = ImmStaticOrigin,
+](
+    array_ptr: Optional[ImmPointer[ArrowArray, arr_origin]],
+    schema_ptr: Optional[ImmPointer[ArrowSchema, sch_origin]],
+    name: String,
+    values: List[Int32],
+    valid: Optional[List[Bool]] = None,
+) raises -> DataFrame:
+    var n = len(values)
+    var data_ptr = Optional(values.unsafe_ptr().as_imm())
+    if n == 0:
+        data_ptr = None
+    var valid_buf = List[UInt8]()
+    if case .some(ref mask) = valid:
+        if len(mask) != n:
+            raise Error(
+                t"Validity mask length {len(mask)} does not match column length {n}"
+            )
+        valid_buf = _bools_to_u8(mask)
+    var valid_ptr = Optional(valid_buf.unsafe_ptr().as_imm())
+    if valid is None or n == 0:
+        valid_ptr = None
+    var array_alloc = alloc(Layout[ArrowArray](length=1))
+    var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+    try:
+        _ = MolarsBridge.with_column_i32(
+            array_ptr,
+            schema_ptr,
+            name,
+            data_ptr,
+            n,
+            valid_ptr,
+            array_alloc.unsafe_ptr(),
+            schema_alloc.unsafe_ptr(),
+        )
+    except e:
+        dealloc(array_alloc^)
+        dealloc(schema_alloc^)
+        raise e^
+    _ = valid_buf
+    return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+
+def _build_with_column_bool[
+    arr_origin: ImmOrigin = ImmStaticOrigin,
+    sch_origin: ImmOrigin = ImmStaticOrigin,
+](
+    array_ptr: Optional[ImmPointer[ArrowArray, arr_origin]],
+    schema_ptr: Optional[ImmPointer[ArrowSchema, sch_origin]],
+    name: String,
+    values: List[Bool],
+    valid: Optional[List[Bool]] = None,
+) raises -> DataFrame:
+    var n = len(values)
+    var data_buf = _bools_to_u8(values)
+    var data_ptr = Optional(data_buf.unsafe_ptr().as_imm())
+    if n == 0:
+        data_ptr = None
+    var valid_buf = List[UInt8]()
+    if case .some(ref mask) = valid:
+        if len(mask) != n:
+            raise Error(
+                t"Validity mask length {len(mask)} does not match column length {n}"
+            )
+        valid_buf = _bools_to_u8(mask)
+    var valid_ptr = Optional(valid_buf.unsafe_ptr().as_imm())
+    if valid is None or n == 0:
+        valid_ptr = None
+    var array_alloc = alloc(Layout[ArrowArray](length=1))
+    var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+    try:
+        _ = MolarsBridge.with_column_bool(
+            array_ptr,
+            schema_ptr,
+            name,
+            data_ptr,
+            n,
+            valid_ptr,
+            array_alloc.unsafe_ptr(),
+            schema_alloc.unsafe_ptr(),
+        )
+    except e:
+        dealloc(array_alloc^)
+        dealloc(schema_alloc^)
+        raise e^
+    _ = data_buf
+    _ = valid_buf
+    return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+
+def _build_with_column_str[
+    arr_origin: ImmOrigin = ImmStaticOrigin,
+    sch_origin: ImmOrigin = ImmStaticOrigin,
+](
+    array_ptr: Optional[ImmPointer[ArrowArray, arr_origin]],
+    schema_ptr: Optional[ImmPointer[ArrowSchema, sch_origin]],
+    name: String,
+    values: List[String],
+    valid: Optional[List[Bool]] = None,
+) raises -> DataFrame:
+    var n = len(values)
+    var valid_buf = List[UInt8]()
+    if case .some(ref mask) = valid:
+        if len(mask) != n:
+            raise Error(
+                t"Validity mask length {len(mask)} does not match column length {n}"
+            )
+        valid_buf = _bools_to_u8(mask)
+    var packed = _pack_strings(values)
+    var raw_bytes = packed[0].copy()
+    var offsets = packed[1].copy()
+    var bytes_len = len(raw_bytes)
+    var bytes_ptr = Optional(raw_bytes.unsafe_ptr().as_imm())
+    if bytes_len == 0:
+        bytes_ptr = None
+    var offsets_ptr = Optional(offsets.unsafe_ptr().as_imm())
+    if n == 0:
+        offsets_ptr = None
+    var valid_ptr = Optional(valid_buf.unsafe_ptr().as_imm())
+    if valid is None or n == 0:
+        valid_ptr = None
+    var array_alloc = alloc(Layout[ArrowArray](length=1))
+    var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+    try:
+        _ = MolarsBridge.with_column_str(
+            array_ptr,
+            schema_ptr,
+            name,
+            bytes_ptr,
+            bytes_len,
+            offsets_ptr,
+            n,
+            valid_ptr,
+            array_alloc.unsafe_ptr(),
+            schema_alloc.unsafe_ptr(),
+        )
+    except e:
+        dealloc(array_alloc^)
+        dealloc(schema_alloc^)
+        raise e^
+    _ = raw_bytes
+    _ = offsets
+    _ = valid_buf
+    return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+
 struct BooleanSeries(Copyable, Movable, Sized, Writable):
     """A boolean mask / column supporting element-wise logical operations and DataFrame filtering.
     """
@@ -2365,6 +2669,181 @@ struct DataFrame(Movable, Writable):
         var managed = ManagedArrowTable(array_alloc^, schema_alloc^)
         return DataFrame(managed^)
 
+    def with_column(self, name: String, values: List[Float64]) raises -> DataFrame:
+        """Returns a new DataFrame with a Float64 column added or replaced."""
+        return _build_with_column_f64(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+        )
+
+    def with_column(
+        self, name: String, values: List[Float64], valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable Float64 column added or replaced."""
+        return _build_with_column_f64(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+            valid.copy(),
+        )
+
+    def with_column(self, name: String, values: List[Float32]) raises -> DataFrame:
+        """Returns a new DataFrame with a Float32 column added or replaced."""
+        return _build_with_column_f32(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+        )
+
+    def with_column(
+        self, name: String, values: List[Float32], valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable Float32 column added or replaced."""
+        return _build_with_column_f32(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+            valid.copy(),
+        )
+
+    def with_column(self, name: String, values: List[Int64]) raises -> DataFrame:
+        """Returns a new DataFrame with an Int64 column added or replaced."""
+        return _build_with_column_i64(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+        )
+
+    def with_column(
+        self, name: String, values: List[Int64], valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable Int64 column added or replaced."""
+        return _build_with_column_i64(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+            valid.copy(),
+        )
+
+    def with_column(self, name: String, values: List[Int32]) raises -> DataFrame:
+        """Returns a new DataFrame with an Int32 column added or replaced."""
+        return _build_with_column_i32(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+        )
+
+    def with_column(
+        self, name: String, values: List[Int32], valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable Int32 column added or replaced."""
+        return _build_with_column_i32(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+            valid.copy(),
+        )
+
+    def with_column(self, name: String, values: List[Bool]) raises -> DataFrame:
+        """Returns a new DataFrame with a Bool column added or replaced."""
+        return _build_with_column_bool(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+        )
+
+    def with_column(
+        self, name: String, values: List[Bool], valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable Bool column added or replaced."""
+        return _build_with_column_bool(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+            valid.copy(),
+        )
+
+    def with_column(self, name: String, values: BooleanSeries) raises -> DataFrame:
+        """Returns a new DataFrame with a Bool column from a BooleanSeries."""
+        return self.with_column(name, values.to_list())
+
+    def with_column(
+        self, name: String, values: BooleanSeries, valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable Bool column from a BooleanSeries."""
+        return self.with_column(name, values.to_list(), valid)
+
+    def with_column(self, name: String, values: List[String]) raises -> DataFrame:
+        """Returns a new DataFrame with a String column added or replaced."""
+        return _build_with_column_str(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+        )
+
+    def with_column(
+        self, name: String, values: List[String], valid: List[Bool]
+    ) raises -> DataFrame:
+        """Returns a new DataFrame with a nullable String column added or replaced."""
+        return _build_with_column_str(
+            Optional(self._table.array_ptr()),
+            Optional(self._table.schema_ptr()),
+            name,
+            values,
+            valid.copy(),
+        )
+
+    def vstack(self, other: DataFrame) raises -> DataFrame:
+        """Vertically stacks another DataFrame with matching schema below this one."""
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.vstack_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                other._table.array_ptr(),
+                other._table.schema_ptr(),
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
+    def hstack(self, other: DataFrame) raises -> DataFrame:
+        """Horizontally stacks another DataFrame with matching height beside this one.
+        """
+        var array_alloc = alloc(Layout[ArrowArray](length=1))
+        var schema_alloc = alloc(Layout[ArrowSchema](length=1))
+        try:
+            _ = MolarsBridge.hstack_df(
+                self._table.array_ptr(),
+                self._table.schema_ptr(),
+                other._table.array_ptr(),
+                other._table.schema_ptr(),
+                array_alloc.unsafe_ptr(),
+                schema_alloc.unsafe_ptr(),
+            )
+        except e:
+            dealloc(array_alloc^)
+            dealloc(schema_alloc^)
+            raise e^
+        return DataFrame(ManagedArrowTable(array_alloc^, schema_alloc^))
+
     def group_by(self, keys: List[String]) -> GroupBy[origin_of(self)]:
         """Groups the DataFrame by the specified column names.
 
@@ -2548,3 +3027,200 @@ struct GroupBy[origin: ImmOrigin](Copyable, Movable):
         var key_parts = self._keys_csv.split(",")
         var first_key = String(key_parts[0].strip())
         return self.agg(first_key + ":count:count")
+
+
+struct DataFrameBuilder(Movable):
+    """Incrementally constructs a Polars-backed DataFrame in memory from Mojo columns.
+    """
+
+    var _df: Optional[DataFrame]
+
+    def __init__(out self):
+        """Creates an empty DataFrameBuilder."""
+        self._df = None
+
+    def __init__(out self, *, deinit move: Self):
+        """Move constructor transferring ownership of the buffered DataFrame."""
+        self._df = move._df^
+
+    def add_column(mut self, name: String, values: List[Float64]) raises:
+        """Adds or replaces a Float64 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values)
+        else:
+            self._df = _build_with_column_f64(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+            )
+
+    def add_column(
+        mut self, name: String, values: List[Float64], valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable Float64 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values, valid)
+        else:
+            self._df = _build_with_column_f64(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+                valid.copy(),
+            )
+
+    def add_column(mut self, name: String, values: List[Float32]) raises:
+        """Adds or replaces a Float32 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values)
+        else:
+            self._df = _build_with_column_f32(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+            )
+
+    def add_column(
+        mut self, name: String, values: List[Float32], valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable Float32 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values, valid)
+        else:
+            self._df = _build_with_column_f32(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+                valid.copy(),
+            )
+
+    def add_column(mut self, name: String, values: List[Int64]) raises:
+        """Adds or replaces an Int64 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values)
+        else:
+            self._df = _build_with_column_i64(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+            )
+
+    def add_column(
+        mut self, name: String, values: List[Int64], valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable Int64 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values, valid)
+        else:
+            self._df = _build_with_column_i64(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+                valid.copy(),
+            )
+
+    def add_column(mut self, name: String, values: List[Int32]) raises:
+        """Adds or replaces an Int32 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values)
+        else:
+            self._df = _build_with_column_i32(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+            )
+
+    def add_column(
+        mut self, name: String, values: List[Int32], valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable Int32 column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values, valid)
+        else:
+            self._df = _build_with_column_i32(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+                valid.copy(),
+            )
+
+    def add_column(mut self, name: String, values: List[Bool]) raises:
+        """Adds or replaces a Bool column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values)
+        else:
+            self._df = _build_with_column_bool(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+            )
+
+    def add_column(
+        mut self, name: String, values: List[Bool], valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable Bool column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values, valid)
+        else:
+            self._df = _build_with_column_bool(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+                valid.copy(),
+            )
+
+    def add_column(mut self, name: String, values: BooleanSeries) raises:
+        """Adds or replaces a Bool column from a BooleanSeries."""
+        self.add_column(name, values.to_list())
+
+    def add_column(
+        mut self, name: String, values: BooleanSeries, valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable Bool column from a BooleanSeries."""
+        self.add_column(name, values.to_list(), valid)
+
+    def add_column(mut self, name: String, values: List[String]) raises:
+        """Adds or replaces a String column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values)
+        else:
+            self._df = _build_with_column_str(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+            )
+
+    def add_column(
+        mut self, name: String, values: List[String], valid: List[Bool]
+    ) raises:
+        """Adds or replaces a nullable String column."""
+        if case .some(ref df) = self._df:
+            self._df = df.with_column(name, values, valid)
+        else:
+            self._df = _build_with_column_str(
+                Optional[ImmPointer[ArrowArray, ImmStaticOrigin]](None),
+                Optional[ImmPointer[ArrowSchema, ImmStaticOrigin]](None),
+                name,
+                values,
+                valid.copy(),
+            )
+
+    def build(deinit self) raises -> DataFrame:
+        """Finalizes and returns the constructed DataFrame.
+
+        Raises:
+            Error: If no columns have been added.
+        """
+        guard case .some(var df) = self._df^ else:
+            raise Error("Cannot build DataFrame with zero columns")
+        return df^

@@ -4,8 +4,9 @@ from std.testing import (
     assert_true,
     assert_false,
     assert_almost_equal,
+    assert_raises,
 )
-from molars import DataFrame, Series, BooleanSeries
+from molars import DataFrame, DataFrameBuilder, Series, BooleanSeries
 
 
 def test_csv() raises:
@@ -529,6 +530,186 @@ def test_temporal_types() raises:
     _ = clean
     _ = sorted_dt
     _ = dur_df
+
+
+def test_with_column() raises:
+    var df = DataFrame.read_csv("tests/sample.csv")
+    var score_col = df["score"]
+
+    # Round-trip SIMD arithmetic back onto DataFrame
+    var adjusted = score_col * 1.05
+    var df2 = df.with_column("adjusted_score", adjusted)
+    assert_equal(df2.width(), 5)
+    assert_almost_equal(df2["adjusted_score"].get_float64(0), 95.5 * 1.05, atol=0.01)
+
+    # Round-trip UDF apply back onto DataFrame
+    def add_ten(x: Float64) -> Float64:
+        return x + 10.0
+
+    var df3 = df2.with_column("boosted", score_col.apply(add_ten))
+    assert_almost_equal(df3["boosted"].get_float64(0), 105.5, atol=0.01)
+
+    # Add BooleanSeries, Float32, Int32, Int64, List[Bool], List[String]
+    var df4 = df3.with_column("is_high", df["score"] > 85.0)
+    assert_true(df4["is_high"].get_bool(0))
+    assert_false(df4["is_high"].get_bool(1))
+
+    var f32_vals: List[Float32] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    var i32_vals: List[Int32] = [10, 20, 30, 40, 50]
+    var i64_vals: List[Int64] = [100, 200, 300, 400, 500]
+    var b_vals: List[Bool] = [True, False, True, False, True]
+    var s_vals: List[String] = ["a", "b", "c", "d", "e"]
+
+    var df5 = (
+        df4.with_column("f32_col", f32_vals)
+        .with_column("i32_col", i32_vals)
+        .with_column("i64_col", i64_vals)
+        .with_column("b_col", b_vals)
+        .with_column("s_col", s_vals)
+    )
+    assert_equal(df5.width(), 12)
+    assert_almost_equal(Float64(df5["f32_col"].get_float32(2)), 3.0, atol=0.01)
+    assert_equal(df5["i32_col"].get_int32(1), 20)
+    assert_equal(df5["i64_col"].get_int64(4), 500)
+    assert_true(df5["b_col"].get_bool(0))
+    assert_equal(df5["s_col"].get_string(3), "d")
+
+    # Replace existing column
+    var new_scores: List[Float64] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    var replaced = df.with_column("score", new_scores)
+    assert_equal(replaced.width(), 4)
+    assert_almost_equal(replaced["score"].get_float64(0), 1.0, atol=0.01)
+
+    # Nullable column with validity mask
+    var null_vals: List[Float64] = [10.0, 0.0, 30.0, 0.0, 50.0]
+    var valid_mask: List[Bool] = [True, False, True, False, True]
+    var with_nulls = df.with_column("nullable_score", null_vals, valid_mask)
+    assert_equal(with_nulls["nullable_score"].count_nulls(), 2)
+    assert_true(with_nulls["nullable_score"].is_null(1))
+    assert_equal(with_nulls["nullable_score"].get_as_string(1), "null")
+    assert_almost_equal(with_nulls["nullable_score"].get_float64(2), 30.0, atol=0.01)
+
+    # Error on length mismatch
+    with assert_raises():
+        var bad: List[Float64] = [1.0, 2.0]
+        _ = df.with_column("bad", bad)
+
+    with assert_raises():
+        var bad_mask: List[Bool] = [True, False]
+        _ = df.with_column("bad_mask", null_vals, bad_mask)
+
+    _ = df
+    _ = df2
+    _ = df3
+    _ = df4
+    _ = df5
+    _ = replaced
+    _ = with_nulls
+
+
+def test_dataframe_builder() raises:
+    var builder = DataFrameBuilder()
+    var ids: List[Int64] = [1, 2, 3, 4]
+    var names: List[String] = ["Alice", "Bob", "Charlie", "David"]
+    var name_valid: List[Bool] = [True, True, False, True]
+    var scores: List[Float64] = [95.5, 82.0, 78.5, 91.0]
+    var active: List[Bool] = [True, False, True, True]
+
+    builder.add_column("id", ids)
+    builder.add_column("name", names, name_valid)
+    builder.add_column("score", scores)
+    builder.add_column("active", active)
+    var df = builder^.build()
+
+    assert_equal(df.height(), 4)
+    assert_equal(df.width(), 4)
+    assert_equal(df["id"].get_int64(0), 1)
+    assert_equal(df["name"].get_string(0), "Alice")
+    assert_true(df["name"].is_null(2))
+    assert_equal(df["name"].count_nulls(), 1)
+    assert_almost_equal(df["score"].sum_float64(), 347.0, atol=0.01)
+    assert_true(df["active"].get_bool(0))
+    assert_false(df["active"].get_bool(1))
+
+    # Compose with Polars filter & sort
+    var top = df.filter(df["score"] > 85.0).sort("score", descending=True)
+    assert_equal(top.height(), 2)
+    assert_equal(top["name"].get_string(0), "Alice")
+    assert_equal(top["name"].get_string(1), "David")
+
+    # Empty (0-row) builder
+    var empty_b = DataFrameBuilder()
+    var empty_i: List[Int64] = []
+    var empty_s: List[String] = []
+    empty_b.add_column("id", empty_i)
+    empty_b.add_column("name", empty_s)
+    var empty_df = empty_b^.build()
+    assert_equal(empty_df.height(), 0)
+    assert_equal(empty_df.width(), 2)
+
+    # Error on building empty builder with zero columns
+    with assert_raises():
+        var zero_b = DataFrameBuilder()
+        _ = zero_b^.build()
+
+    # Error on mismatched column length
+    with assert_raises():
+        var bad_b = DataFrameBuilder()
+        var c1: List[Int64] = [1, 2, 3]
+        var c2: List[Float64] = [1.0, 2.0]
+        bad_b.add_column("a", c1)
+        bad_b.add_column("b", c2)
+
+    _ = df
+    _ = top
+    _ = empty_df
+
+
+def test_vstack_and_hstack() raises:
+    var b1 = DataFrameBuilder()
+    var id1: List[Int64] = [1, 2]
+    var v1: List[Float64] = [10.0, 20.0]
+    b1.add_column("id", id1)
+    b1.add_column("val", v1)
+    var df1 = b1^.build()
+
+    var b2 = DataFrameBuilder()
+    var id2: List[Int64] = [3, 4]
+    var v2: List[Float64] = [30.0, 40.0]
+    b2.add_column("id", id2)
+    b2.add_column("val", v2)
+    var df2 = b2^.build()
+
+    var stacked_v = df1.vstack(df2)
+    assert_equal(stacked_v.height(), 4)
+    assert_equal(stacked_v.width(), 2)
+    assert_equal(stacked_v["id"].get_int64(2), 3)
+    assert_almost_equal(stacked_v["val"].sum_float64(), 100.0, atol=0.01)
+
+    var b3 = DataFrameBuilder()
+    var tag: List[String] = ["x", "y"]
+    b3.add_column("tag", tag)
+    var df3 = b3^.build()
+
+    var stacked_h = df1.hstack(df3)
+    assert_equal(stacked_h.height(), 2)
+    assert_equal(stacked_h.width(), 3)
+    assert_equal(stacked_h["tag"].get_string(0), "x")
+    assert_equal(stacked_h["tag"].get_string(1), "y")
+
+    # Error on vstack schema mismatch
+    with assert_raises():
+        _ = df1.vstack(df3)
+
+    # Error on hstack height mismatch
+    with assert_raises():
+        _ = df1.hstack(stacked_v)
+
+    _ = df1
+    _ = df2
+    _ = df3
+    _ = stacked_v
+    _ = stacked_h
 
 
 def main() raises:

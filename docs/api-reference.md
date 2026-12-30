@@ -518,6 +518,140 @@ Retrieves the Arrow format code of the column at col_idx.
 
 ---
 
+##### `def with_column_f64[arr_origin: ImmOrigin = ImmStaticOrigin, sch_origin: ImmOrigin = ImmStaticOrigin, data_origin: ImmOrigin = ImmStaticOrigin, valid_origin: ImmOrigin = ImmStaticOrigin](array: Optional[Pointer[ArrowArray, arr_origin]], schema: Optional[Pointer[ArrowSchema, sch_origin]], col_name: String, data_ptr: Optional[Pointer[Float64, data_origin]], length: Int, valid_ptr: Optional[Pointer[UInt8, valid_origin]], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `array` (`Optional[Pointer[ArrowArray, arr_origin]]`)
+- `schema` (`Optional[Pointer[ArrowSchema, sch_origin]]`)
+- `col_name` (`String`)
+- `data_ptr` (`Optional[Pointer[Float64, data_origin]]`)
+- `length` (`Int`)
+- `valid_ptr` (`Optional[Pointer[UInt8, valid_origin]]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def with_column_f32[arr_origin: ImmOrigin = ImmStaticOrigin, sch_origin: ImmOrigin = ImmStaticOrigin, data_origin: ImmOrigin = ImmStaticOrigin, valid_origin: ImmOrigin = ImmStaticOrigin](array: Optional[Pointer[ArrowArray, arr_origin]], schema: Optional[Pointer[ArrowSchema, sch_origin]], col_name: String, data_ptr: Optional[Pointer[Float32, data_origin]], length: Int, valid_ptr: Optional[Pointer[UInt8, valid_origin]], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `array` (`Optional[Pointer[ArrowArray, arr_origin]]`)
+- `schema` (`Optional[Pointer[ArrowSchema, sch_origin]]`)
+- `col_name` (`String`)
+- `data_ptr` (`Optional[Pointer[Float32, data_origin]]`)
+- `length` (`Int`)
+- `valid_ptr` (`Optional[Pointer[UInt8, valid_origin]]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def with_column_i64[arr_origin: ImmOrigin = ImmStaticOrigin, sch_origin: ImmOrigin = ImmStaticOrigin, data_origin: ImmOrigin = ImmStaticOrigin, valid_origin: ImmOrigin = ImmStaticOrigin](array: Optional[Pointer[ArrowArray, arr_origin]], schema: Optional[Pointer[ArrowSchema, sch_origin]], col_name: String, data_ptr: Optional[Pointer[Int64, data_origin]], length: Int, valid_ptr: Optional[Pointer[UInt8, valid_origin]], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `array` (`Optional[Pointer[ArrowArray, arr_origin]]`)
+- `schema` (`Optional[Pointer[ArrowSchema, sch_origin]]`)
+- `col_name` (`String`)
+- `data_ptr` (`Optional[Pointer[Int64, data_origin]]`)
+- `length` (`Int`)
+- `valid_ptr` (`Optional[Pointer[UInt8, valid_origin]]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def with_column_i32[arr_origin: ImmOrigin = ImmStaticOrigin, sch_origin: ImmOrigin = ImmStaticOrigin, data_origin: ImmOrigin = ImmStaticOrigin, valid_origin: ImmOrigin = ImmStaticOrigin](array: Optional[Pointer[ArrowArray, arr_origin]], schema: Optional[Pointer[ArrowSchema, sch_origin]], col_name: String, data_ptr: Optional[Pointer[Int32, data_origin]], length: Int, valid_ptr: Optional[Pointer[UInt8, valid_origin]], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `array` (`Optional[Pointer[ArrowArray, arr_origin]]`)
+- `schema` (`Optional[Pointer[ArrowSchema, sch_origin]]`)
+- `col_name` (`String`)
+- `data_ptr` (`Optional[Pointer[Int32, data_origin]]`)
+- `length` (`Int`)
+- `valid_ptr` (`Optional[Pointer[UInt8, valid_origin]]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def with_column_bool[arr_origin: ImmOrigin = ImmStaticOrigin, sch_origin: ImmOrigin = ImmStaticOrigin, data_origin: ImmOrigin = ImmStaticOrigin, valid_origin: ImmOrigin = ImmStaticOrigin](array: Optional[Pointer[ArrowArray, arr_origin]], schema: Optional[Pointer[ArrowSchema, sch_origin]], col_name: String, data_ptr: Optional[Pointer[UInt8, data_origin]], length: Int, valid_ptr: Optional[Pointer[UInt8, valid_origin]], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `array` (`Optional[Pointer[ArrowArray, arr_origin]]`)
+- `schema` (`Optional[Pointer[ArrowSchema, sch_origin]]`)
+- `col_name` (`String`)
+- `data_ptr` (`Optional[Pointer[UInt8, data_origin]]`)
+- `length` (`Int`)
+- `valid_ptr` (`Optional[Pointer[UInt8, valid_origin]]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def with_column_str[arr_origin: ImmOrigin = ImmStaticOrigin, sch_origin: ImmOrigin = ImmStaticOrigin, bytes_origin: ImmOrigin = ImmStaticOrigin, offsets_origin: ImmOrigin = ImmStaticOrigin, valid_origin: ImmOrigin = ImmStaticOrigin](array: Optional[Pointer[ArrowArray, arr_origin]], schema: Optional[Pointer[ArrowSchema, sch_origin]], col_name: String, bytes_ptr: Optional[Pointer[UInt8, bytes_origin]], bytes_len: Int, offsets_ptr: Optional[Pointer[Int64, offsets_origin]], length: Int, valid_ptr: Optional[Pointer[UInt8, valid_origin]], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `array` (`Optional[Pointer[ArrowArray, arr_origin]]`)
+- `schema` (`Optional[Pointer[ArrowSchema, sch_origin]]`)
+- `col_name` (`String`)
+- `bytes_ptr` (`Optional[Pointer[UInt8, bytes_origin]]`)
+- `bytes_len` (`Int`)
+- `offsets_ptr` (`Optional[Pointer[Int64, offsets_origin]]`)
+- `length` (`Int`)
+- `valid_ptr` (`Optional[Pointer[UInt8, valid_origin]]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def vstack_df(left_array: ImmPointer[ArrowArray], left_schema: ImmPointer[ArrowSchema], right_array: ImmPointer[ArrowArray], right_schema: ImmPointer[ArrowSchema], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `left_array` (`ImmPointer[ArrowArray]`)
+- `left_schema` (`ImmPointer[ArrowSchema]`)
+- `right_array` (`ImmPointer[ArrowArray]`)
+- `right_schema` (`ImmPointer[ArrowSchema]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
+##### `def hstack_df(left_array: ImmPointer[ArrowArray], left_schema: ImmPointer[ArrowSchema], right_array: ImmPointer[ArrowArray], right_schema: ImmPointer[ArrowSchema], out_array: MutPointer[ArrowArray], out_schema: MutPointer[ArrowSchema]) -> Int32`
+
+**Arguments:**
+
+- `left_array` (`ImmPointer[ArrowArray]`)
+- `left_schema` (`ImmPointer[ArrowSchema]`)
+- `right_array` (`ImmPointer[ArrowArray]`)
+- `right_schema` (`ImmPointer[ArrowSchema]`)
+- `out_array` (`MutPointer[ArrowArray]`)
+- `out_schema` (`MutPointer[ArrowSchema]`)
+
+**Returns:** `Int32`
+
+---
+
 ##### `def release_array(array: MutPointer[ArrowArray])`
 
 **Arguments:**
@@ -1179,6 +1313,219 @@ Fills null values using a named strategy ('forward', 'backward', 'min', 'max', '
 
 ---
 
+##### `def with_column(self, name: String, values: List[Float64]) -> Self`
+
+Returns a new DataFrame with a Float64 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float64]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Float64], valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable Float64 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float64]`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Float32]) -> Self`
+
+Returns a new DataFrame with a Float32 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float32]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Float32], valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable Float32 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float32]`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Int64]) -> Self`
+
+Returns a new DataFrame with an Int64 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int64]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Int64], valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable Int64 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int64]`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Int32]) -> Self`
+
+Returns a new DataFrame with an Int32 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int32]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Int32], valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable Int32 column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int32]`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Bool]) -> Self`
+
+Returns a new DataFrame with a Bool column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[Bool], valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable Bool column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Bool]`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: BooleanSeries) -> Self`
+
+Returns a new DataFrame with a Bool column from a BooleanSeries.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`BooleanSeries`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: BooleanSeries, valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable Bool column from a BooleanSeries.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`BooleanSeries`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[String]) -> Self`
+
+Returns a new DataFrame with a String column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[String]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def with_column(self, name: String, values: List[String], valid: List[Bool]) -> Self`
+
+Returns a new DataFrame with a nullable String column added or replaced.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[String]`)
+- `valid` (`List[Bool]`)
+
+**Returns:** `Self`
+
+---
+
+##### `def vstack(self, other: Self) -> Self`
+
+Vertically stacks another DataFrame with matching schema below this one.
+
+**Arguments:**
+
+- `other` (`Self`)
+
+**Returns:** `Self`
+
+---
+
+##### `def hstack(self, other: Self) -> Self`
+
+Horizontally stacks another DataFrame with matching height beside this one.
+
+**Arguments:**
+
+- `other` (`Self`)
+
+**Returns:** `Self`
+
+---
+
 ##### `def group_by(self, keys: List[String]) -> GroupBy[origin_of(self)]`
 
 Groups the DataFrame by the specified column names.
@@ -1260,6 +1607,205 @@ Formats the DataFrame as an aligned ASCII preview table for terminal output.
 **Arguments:**
 
 - `writer` (`T`): Output stream receiving formatted characters.
+
+---
+
+### `struct DataFrameBuilder`
+
+**Implemented Traits**: `AnyType, Deinitable, Movable`
+
+Incrementally constructs a Polars-backed DataFrame in memory from Mojo columns.
+
+#### Methods
+
+##### `def __init__(out self)`
+
+Creates an empty DataFrameBuilder.
+
+**Returns:** `Self`
+
+---
+
+##### `def __init__(out self, *, deinit move: Self)`
+
+Move constructor transferring ownership of the buffered DataFrame.
+
+**Arguments:**
+
+- `move` (`Self`)
+
+**Returns:** `Self`
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Float64])`
+
+Adds or replaces a Float64 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float64]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Float64], valid: List[Bool])`
+
+Adds or replaces a nullable Float64 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float64]`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Float32])`
+
+Adds or replaces a Float32 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float32]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Float32], valid: List[Bool])`
+
+Adds or replaces a nullable Float32 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Float32]`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Int64])`
+
+Adds or replaces an Int64 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int64]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Int64], valid: List[Bool])`
+
+Adds or replaces a nullable Int64 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int64]`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Int32])`
+
+Adds or replaces an Int32 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int32]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Int32], valid: List[Bool])`
+
+Adds or replaces a nullable Int32 column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Int32]`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Bool])`
+
+Adds or replaces a Bool column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[Bool], valid: List[Bool])`
+
+Adds or replaces a nullable Bool column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[Bool]`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: BooleanSeries)`
+
+Adds or replaces a Bool column from a BooleanSeries.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`BooleanSeries`)
+
+---
+
+##### `def add_column(mut self, name: String, values: BooleanSeries, valid: List[Bool])`
+
+Adds or replaces a nullable Bool column from a BooleanSeries.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`BooleanSeries`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[String])`
+
+Adds or replaces a String column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[String]`)
+
+---
+
+##### `def add_column(mut self, name: String, values: List[String], valid: List[Bool])`
+
+Adds or replaces a nullable String column.
+
+**Arguments:**
+
+- `name` (`String`)
+- `values` (`List[String]`)
+- `valid` (`List[Bool]`)
+
+---
+
+##### `def build(deinit self) -> DataFrame`
+
+Finalizes and returns the constructed DataFrame.
+
+**Returns:** `DataFrame`
+
+**Raises:** Error: If no columns have been added.
 
 ---
 
